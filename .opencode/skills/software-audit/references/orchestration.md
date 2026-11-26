@@ -11,7 +11,7 @@ Phases, subagent registry, and the shared data formats. The orchestrator runs th
 | 2 | Task audits | registered task subagents, in parallel where independent | `audit-report/evidence/<task>.md` |
 | 3 | Synthesis | `main-auditor` | `audit-report/findings-draft.md` |
 | 4 | Verification | `verifier-glm` + `verifier-deepseek`, in parallel | `audit-report/verdicts-glm.md`, `audit-report/verdicts-deepseek.md` |
-| 5 | Final report | orchestrator (adjudication) + `main-auditor` for disputes | `audit-report/REPORT.md` |
+| 5 | Final report | orchestrator (adjudication) + `main-auditor` for disputes | `audit-report/REPORT.md`, `report-data.json`, `REPORT.html` |
 
 ### Phase 0 — Startup
 Ask the two startup questions (`SKILL.md` Step 0), then write `audit-report/audit-context.md`. Create the `audit-report/` directory tree (`audit-report/evidence/`) before spawning anything.
@@ -37,6 +37,12 @@ The orchestrator merges both verdict files:
 - **false negatives from verifiers** → new findings, routed through one verification pass by the *other* verifier
 
 Write `audit-report/REPORT.md` (layout below) and give the user the executive summary in chat.
+
+Then build the interactive HTML report:
+
+1. Transcribe the adjudicated results — findings with their verdict trails, false negatives, not-evaluated checks, and the phase log — into `audit-report/report-data.json`. Schema and field rules: `references/report-data.md`.
+2. Build it: `python3 <skill-dir>/scripts/build_report.py audit-report/report-data.json audit-report/REPORT.html` (script path relative to this skill's directory; the template lives in this skill's `assets/`). The script needs only the Python 3 standard library, so it works in static mode too.
+3. Cross-check the HTML's headline numbers against `REPORT.md` — same totals, same severity counts — then point the user at `audit-report/REPORT.html` alongside the markdown report.
 
 ## Subagent registry
 
@@ -101,7 +107,9 @@ audit-report/
 ├── findings-draft.md      # main auditor's findings register (phase 3)
 ├── verdicts-glm.md        # verifier 1 (phase 4)
 ├── verdicts-deepseek.md   # verifier 2 (phase 4)
-└── REPORT.md              # final adjudicated report (phase 5)
+├── REPORT.md              # final adjudicated report (phase 5)
+├── report-data.json       # structured adjudicated results — feeds the HTML report
+└── REPORT.html            # interactive report — built by scripts/build_report.py
 ```
 
 `REPORT.md` structure:

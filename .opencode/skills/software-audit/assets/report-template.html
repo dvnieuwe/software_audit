@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Software Audit Report</title>
+<style>
+  :root {
+    --bg: #0a0f1c;
+    --panel: #111a2c;
+    --panel-2: #16213a;
+    --border: #24304d;
+    --text: #e8edf7;
+    --muted: #93a1bd;
+    --accent: #6ea8ff;
+    --critical: #ff5c6b;
+    --high: #ff9648;
+    --medium: #ffc857;
+    --low: #55aaff;
+    --info: #8b98b3;
+    --good: #35d68f;
+    --code-bg: #0a1222;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1100px 480px at 85% -80px, rgba(110,168,255,.16), transparent 60%),
+      radial-gradient(900px 420px at 5% -60px, rgba(143,123,255,.12), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font: 15px/1.55 ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  code, pre, .mono { font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+
+  /* hero */
+  .hero { padding: 40px 0 26px; }
+  .hero .brand { font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: 12px; color: var(--accent); }
+  .hero h1 { margin: 10px 0 6px; font-size: 30px; line-height: 1.2; }
+  .hero .target { color: var(--muted); margin: 0 0 14px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+  }
+  .badge.mode-static { color: var(--info); }
+  .badge.mode-sandbox { color: var(--good); }
+
+  /* nav */
+  .topnav { position: sticky; top: 0; z-index: 10; background: rgba(10,15,28,.85); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+  .nav-inner { max-width: 1080px; margin: 0 auto; padding: 8px 20px; display: flex; gap: 4px; overflow-x: auto; }
+  .topnav a { padding: 6px 12px; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+  .topnav a:hover { color: var(--text); background: var(--panel-2); }
+
+  /* sections */
+  main { padding: 26px 0 10px; }
+  section { scroll-margin-top: 64px; margin-bottom: 30px; }
+  section > h2 { font-size: 19px; margin: 4px 0 14px; }
+  section > h2 .count { color: var(--muted); font-weight: 500; font-size: 14px; }
+
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+  .grid { display: grid; gap: 14px; }
+  .grid.cols-2 { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 860px) { .grid.cols-2 { grid-template-columns: 1fr; } }
+
+  /* tiles */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-bottom: 14px; }
+  .tile { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+  .tile .n { font-size: 26px; font-weight: 700; line-height: 1.1; }
+  .tile .l { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  .tile.crit .n { color: var(--critical); }
+  .tile.good .n { color: var(--good); }
+  .tile.bad .n { color: var(--critical); }
+
+  .headline { font-size: 16.5px; margin: 0 0 12px; }
+  .topfixes { margin: 0; padding-left: 20px; color: var(--muted); }
+  .topfixes li { margin: 6px 0; }
+  .panel h3 { margin: 2px 0 10px; font-size: 13px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .panel h3 + .headline { margin-top: 0; }
+
+  /* donut */
+  .donut-flex { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
+  .donut-center { font: 700 22px/1.2 ui-sans-serif, system-ui; fill: var(--text); text-anchor: middle; }
+  .donut-center-sub { font: 600 11px ui-sans-serif, system-ui; fill: var(--muted); text-anchor: middle; }
+  .legend { display: flex; flex-direction: column; gap: 7px; min-width: 200px; flex: 1; }
+  .legend .row { display: flex; align-items: center; gap: 9px; font-size: 13.5px; }
+  .legend .dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .legend .cnt { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* category bars */
+  .bar-row { display: grid; grid-template-columns: 130px 1fr 34px; gap: 10px; align-items: center; margin: 9px 0; font-size: 13.5px; }
+  .bar-row .lbl { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-track { display: block; height: 10px; border-radius: 6px; background: var(--panel-2); overflow: hidden; }
+  .bar-fill { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--accent), #8f7bff); }
+  .bar-row .cnt { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* agreement */
+  .agree-bar { display: flex; height: 12px; border-radius: 7px; overflow: hidden; background: var(--panel-2); margin: 10px 0 14px; }
+  .agree-bar div { height: 100%; }
+  .agree-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .agree-tile { border: 1px solid var(--border); border-radius: 9px; padding: 9px 12px; background: var(--panel-2); }
+  .agree-tile .n { font-weight: 700; font-size: 18px; }
+  .agree-tile .l { font-size: 12px; color: var(--muted); }
+  .muted-note { color: var(--muted); font-size: 12.5px; margin: 12px 0 0; }
+
+  /* filters */
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+  .filters input[type=search] {
+    flex: 1; min-width: 180px; background: var(--panel-2); border: 1px solid var(--border);
+    color: var(--text); border-radius: 9px; padding: 8px 12px; font-size: 13.5px; outline: none;
+  }
+  .filters input[type=search]:focus { border-color: var(--accent); }
+  .filters select {
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 9px; padding: 8px 10px; font-size: 13.5px; outline: none; cursor: pointer;
+  }
+  .filters .mini { padding: 7px 11px; font-size: 12.5px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); border-radius: 9px; cursor: pointer; font-weight: 600; }
+  .filters .mini:hover { color: var(--text); }
+  .filters .count { margin-left: auto; color: var(--muted); font-size: 13px; }
+
+  /* findings */
+  .finding { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; margin-bottom: 10px; }
+  .finding-head {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    padding: 13px 16px; background: none; border: 0; color: var(--text);
+    font: inherit; text-align: left; cursor: pointer;
+  }
+  .finding-head:hover { background: var(--panel-2); }
+  .finding-head .sev-dot { width: 11px; height: 11px; border-radius: 50%; flex: none; }
+  .finding-head .id { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; color: var(--muted); flex: none; }
+  .finding-head .t { font-weight: 650; font-size: 14.5px; }
+  .finding-head .chips { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .finding-head .chev { color: var(--muted); flex: none; transition: transform .18s ease; }
+  .finding.open .chev { transform: rotate(180deg); }
+  .finding-body { display: none; padding: 2px 16px 16px; border-top: 1px solid var(--border); }
+  .finding.open .finding-body { display: block; }
+
+  .chip { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; border: 1px solid transparent; }
+  .chip.sev { text-transform: uppercase; letter-spacing: .03em; }
+  .chip.cat, .chip.conf { background: var(--panel-2); border-color: var(--border); color: var(--muted); }
+
+  .kv { margin: 12px 0 0; }
+  .kv dt { font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .kv dd { margin: 0; }
+  .evidence {
+    background: var(--code-bg); border: 1px solid var(--border); border-radius: 9px;
+    padding: 10px 12px; white-space: pre-wrap; word-break: break-word; color: #c8d5ef;
+    margin: 0; max-height: 320px; overflow: auto;
+  }
+  code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; color: #c8d5ef; }
+
+  .verdict-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 700px) { .verdict-grid { grid-template-columns: 1fr; } }
+  .verdict-card { border: 1px solid var(--border); background: var(--panel-2); border-radius: 10px; padding: 11px 13px; }
+  .verdict-card .who { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px; margin-bottom: 6px; flex-wrap: wrap; }
+  .verdict-card .who .m { color: var(--muted); font-weight: 500; font-size: 12px; }
+  .verdict-card p { margin: 5px 0 0; color: var(--muted); font-size: 13px; }
+  .adjudication { margin-top: 12px; padding: 10px 12px; border-radius: 9px; background: rgba(110,168,255,.08); border: 1px solid rgba(110,168,255,.25); font-size: 13.5px; }
+
+  .empty { text-align: center; color: var(--muted); padding: 34px 10px; }
+  .empty .big { font-size: 30px; margin-bottom: 8px; }
+
+  /* tables */
+  table.ne { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  table.ne th { text-align: left; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  table.ne td { padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  table.ne tr:last-child td { border-bottom: 0; }
+
+  /* timeline */
+  ol.timeline { list-style: none; margin: 0; padding: 0 0 0 6px; }
+  ol.timeline li { position: relative; padding: 0 0 16px 26px; }
+  ol.timeline li::before { content: ""; position: absolute; left: 5px; top: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px rgba(110,168,255,.2); }
+  ol.timeline li::after { content: ""; position: absolute; left: 9px; top: 20px; bottom: 0; width: 1px; background: var(--border); }
+  ol.timeline li:last-child { padding-bottom: 2px; }
+  ol.timeline li:last-child::after { display: none; }
+  .tl-phase { font-weight: 700; font-size: 13.5px; }
+  .tl-meta { color: var(--muted); font-size: 12.5px; }
+  .tl-sum { color: var(--muted); font-size: 13.5px; margin-top: 2px; }
+
+  ul.models { margin: 0; padding-left: 2px; list-style: none; }
+  .models li { margin: 8px 0; color: var(--muted); font-size: 13.5px; }
+  .models b { color: var(--text); }
+
+  footer { border-top: 1px solid var(--border); margin-top: 30px; padding: 18px 0 30px; color: var(--muted); font-size: 12.5px; }
+
+  .error-banner { background: rgba(255,92,107,.12); border: 1px solid rgba(255,92,107,.4); color: #ffb3ba; padding: 12px 16px; border-radius: 10px; margin: 20px 0; }
+
+  @media print {
+    body { background: #fff; }
+    .topnav, .filters, .chev { display: none !important; }
+    .panel, .finding, .tile, .verdict-card { background: #fff; border-color: #ccc; }
+    .finding-body { display: block !important; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="brand">Software Audit</div>
+    <h1 id="title">Audit report</h1>
+    <p class="target mono" id="targetLine"></p>
+    <div class="badges" id="heroBadges"></div>
+  </div>
+</header>
+
+<nav class="topnav">
+  <div class="nav-inner">
+    <a href="#summary">Summary</a>
+    <a href="#insights">Insights</a>
+    <a href="#findings">Findings</a>
+    <a href="#false-negatives">False negatives</a>
+    <a href="#not-evaluated">Not evaluated</a>
+    <a href="#method">Method</a>
+  </div>
+</nav>
+
+<noscript><div class="wrap"><div class="error-banner">Enable JavaScript to explore this interactive report.</div></div></noscript>
+
+<main class="wrap">
+
+  <div id="buildError"></div>
+
+  <section id="summary">
+    <h2>Summary</h2>
+    <div class="tiles" id="tiles"></div>
+    <div class="grid cols-2">
+      <div class="panel">
+        <h3>Headline</h3>
+        <p class="headline" id="headline">—</p>
+        <h3>Fix these first</h3>
+        <ol class="topfixes" id="topFixes"></ol>
+      </div>
+      <div class="panel">
+        <h3>Findings by severity</h3>
+        <div class="donut-flex">
+          <svg id="donut" width="140" height="140" viewBox="0 0 140 140" role="img" aria-label="Findings by severity">
+            <circle cx="70" cy="70" r="54" fill="none" stroke="var(--panel-2)" stroke-width="16"></circle>
+            <g id="donutSegs" transform="rotate(-90 70 70)"></g>
+            <text class="donut-center" x="70" y="68" id="donutTotal">0</text>
+            <text class="donut-center-sub" x="70" y="86">findings</text>
+          </svg>
+          <div class="legend" id="donutLegend"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="insights">
+    <h2>Insights</h2>
+    <div class="grid cols-2">
+      <div class="panel">
+        <h3>Findings by category</h3>
+        <div id="catBars"></div>
+      </div>
+      <div class="panel">
+        <h3>Verification agreement</h3>
+        <div id="agree"></div>
+        <p class="muted-note">Every finding in the report was re-derived independently by two verifier models. Tiles show how the verifiers' verdicts aligned on the kept findings.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="findings">
+    <h2>Findings <span class="count" id="keptCount"></span></h2>
+    <div class="panel">
+      <div class="filters">
+        <input type="search" id="fq" placeholder="Search findings… (id, title, evidence, impact)">
+        <select id="fsev"></select>
+        <select id="fcat"></select>
+        <select id="fadj">
+          <option value="all">All adjudications</option>
+          <option value="kept">In report</option>
+          <option value="rejected">Rejected</option>
+        </select>
+        <select id="fsort">
+          <option value="severity">Sort: severity</option>
+          <option value="id">Sort: ID</option>
+          <option value="category">Sort: category</option>
+          <option value="confidence">Sort: confidence</option>
+        </select>
+        <button class="mini" id="expandAll" type="button">Expand all</button>
+        <button class="mini" id="collapseAll" type="button">Collapse</button>
+        <span class="count" id="fcount"></span>
+      </div>
+      <div id="flist"></div>
+    </div>
+  </section>
+
+  <section id="false-negatives">
+    <h2>False negatives <span class="count" id="fnHint"></span></h2>
+    <div id="fnList"></div>
+  </section>
+
+  <section id="not-evaluated">
+    <h2>Not evaluated</h2>
+    <div class="panel">
+      <table class="ne">
+        <thead><tr><th>Check</th><th>Reason</th></tr></thead>
+        <tbody id="neBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="method">
+    <h2>Method</h2>
+    <div class="grid cols-2">
+      <div class="panel">
+        <h3>Models &amp; mode</h3>
+        <ul class="models" id="modelList"></ul>
+      </div>
+      <div class="panel">
+        <h3>Audit timeline</h3>
+        <ol class="timeline" id="timeline"></ol>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer><div class="wrap" id="footerLine"></div></footer>
+
+<script>
+window.AUDIT_DATA = /*__AUDIT_DATA__*/null;
+</script>
+<script>
+(function () {
+  "use strict";
+  var data = window.AUDIT_DATA;
+  function $(id) { return document.getElementById(id); }
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function fmt(s) {
+    return esc(s)
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\r?\n/g, "<br>");
+  }
+
+  var SEVS = ["critical", "high", "medium", "low", "info"];
+  var SEV_COLOR = { critical: "#ff5c6b", high: "#ff9648", medium: "#ffc857", low: "#55aaff", info: "#8b98b3" };
+  function sevColor(s) { return SEV_COLOR[s] || SEV_COLOR.info; }
+  function sevWeight(s) { var i = SEVS.indexOf(s); return i < 0 ? 99 : i; }
+
+  var CONF_ORDER = { high: 0, medium: 1, low: 2 };
+  function confWeight(c) { return CONF_ORDER[c] != null ? CONF_ORDER[c] : 3; }
+
+  var V_COLOR = { confirmed: "#35d68f", adjusted: "#ffc857", disputed: "#ff5c6b", "insufficient-evidence": "#8b98b3" };
+  function verdictColor(v) { return V_COLOR[v] || "#8b98b3"; }
+
+  var AGREE_COLOR = { confirmed: "#35d68f", adjusted: "#ffc857", contested: "#ff5c6b", insufficient: "#8b98b3", unverified: "#55aaff" };
+  var AGREE_LABEL = {
+    confirmed: "Confirmed by all verifiers",
+    adjusted: "Adjusted by a verifier",
+    contested: "Contested (disputed)",
+    insufficient: "Insufficient evidence",
+    unverified: "Unverified"
+  };
+  var AGREE_ORDER = ["confirmed", "adjusted", "contested", "insufficient", "unverified"];
+
+  function agreementOf(f) {
+    var vs = (f.verdicts || []).map(function (v) { return v.verdict; });
+    if (!vs.length) return "unverified";
+    if (vs.indexOf("disputed") >= 0) return "contested";
+    if (vs.indexOf("insufficient-evidence") >= 0) return "insufficient";
+    if (vs.indexOf("adjusted") >= 0) return "adjusted";
+    return "confirmed";
+  }
+  function isKept(f) { return (f.adjudication || "confirmed") !== "rejected"; }
+  function idNum(id) { var m = String(id).match(/\d+/); return m ? parseInt(m[0], 10) : 1e9; }
+
+  if (!data) {
+    $("buildError").innerHTML =
+      '<div class="error-banner"><b>No report data.</b> This file was not built by ' +
+      "<code>build_report.py</code>. Regenerate with " +
+      "<code>python3 scripts/build_report.py audit-report/report-data.json audit-report/REPORT.html</code></div>";
+    return;
+  }
+
+  var meta = data.meta || {};
+  var summary = data.summary || {};
+  var findings = Array.isArray(data.findings) ? data.findings : [];
+  var fns = Array.isArray(data.falseNegatives) ? data.falseNegatives : [];
+  var notEvaluated = Array.isArray(data.notEvaluated) ? data.notEvaluated : [];
+  var log = Array.isArray(data.auditLog) ? data.auditLog : [];
+  var kept = findings.filter(isKept);
+  var rejected = findings.length - kept.length;
+
+  /* ---- hero ---- */
+  var risk = String(summary.overallRisk || "").toLowerCase();
+  var RISK_LABEL = { critical: "Critical risk", high: "High risk", medium: "Medium risk", low: "Low risk", clean: "No significant findings" };
+  $("title").textContent = meta.target ? "Audit — " + meta.target : "Software audit report";
+  document.title = $("title").textContent;
+  $("targetLine").textContent = meta.target || "";
+  var mode = String(meta.mode || "").toLowerCase();
+  var badges = [];
+  if (mode === "sandbox") badges.push('<span class="badge mode-sandbox">SANDBOX · BUILD &amp; RUN</span>');
+  else if (mode === "static") badges.push('<span class="badge mode-static">STATIC · READ-ONLY</span>');
+  if (RISK_LABEL[risk]) {
+    var rc = risk === "clean" ? SEV_COLOR.info : (SEV_COLOR[risk] || SEV_COLOR.info);
+    badges.push('<span class="badge" style="color:' + rc + '">' + RISK_LABEL[risk] + "</span>");
+  }
+  var dateRange = [meta.started, meta.completed].filter(Boolean).join(" → ");
+  if (dateRange) badges.push('<span class="badge">' + esc(dateRange) + "</span>");
+  badges.push('<span class="badge">' + kept.length + " findings</span>");
+  $("heroBadges").innerHTML = badges.join("");
+
+  /* ---- stats ---- */
+  var sevCount = {}, catCount = {}, agreeCount = {};
+  kept.forEach(function (f) {
+    sevCount[f.severity || "info"] = (sevCount[f.severity || "info"] || 0) + 1;
+    catCount[f.category || "other"] = (catCount[f.category || "other"] || 0) + 1;
+    var a = agreementOf(f);
+    agreeCount[a] = (agreeCount[a] || 0) + 1;
+  });
+  var critHigh = (sevCount.critical || 0) + (sevCount.high || 0);
+  var contested = (agreeCount.contested || 0) + (agreeCount.insufficient || 0);
+
+  function tile(n, l, cls) {
+    return '<div class="tile ' + (cls || "") + '"><div class="n">' + n + '</div><div class="l">' + esc(l) + "</div></div>";
+  }
+  $("tiles").innerHTML = [
+    tile(kept.length, "Findings in report"),
+    tile(critHigh, "Critical + high", "crit"),
+    tile(agreeCount.confirmed || 0, "Confirmed by verifiers", "good"),
+    tile(contested, "Contested", contested ? "bad" : ""),
+    tile(rejected, "Rejected in adjudication"),
+    tile(fns.length, "False negatives found")
+  ].join("");
+
+  $("headline").textContent = summary.headline || "—";
+  var fixes = (summary.topFixes || []).map(function (t) { return "<li>" + fmt(t) + "</li>"; }).join("");
+  $("topFixes").innerHTML = fixes || '<li style="list-style:none;color:var(--muted)">—</li>';
+
+  /* ---- donut ---- */
+  var total = kept.length;
+  $("donutTotal").textContent = total;
+  var R = 54, C = 2 * Math.PI * R, off = 0, segs = "", legend = "";
+  SEVS.forEach(function (s) {
+    var c = sevCount[s] || 0;
+    if (!c) return;
+    var dash = (c / total) * C;
+    segs += '<circle r="' + R + '" cx="70" cy="70" fill="none" stroke="' + sevColor(s) +
+      '" stroke-width="16" stroke-dasharray="' + dash + " " + (C - dash) +
+      '" stroke-dashoffset="' + -off + '"></circle>';
+    off += dash;
+    legend += '<div class="row"><span class="dot" style="background:' + sevColor(s) + '"></span><span>' +
+      esc(s) + '</span><span class="cnt">' + c + " · " + Math.round((c / total) * 100) + "%</span></div>";
+  });
+  $("donutSegs").innerHTML = segs;
+  $("donutLegend").innerHTML = legend || '<div class="row"><span class="cnt">No findings 🎉</span></div>';
+
+  /* ---- category bars ---- */
+  var cats = Object.keys(catCount).sort(function (a, b) { return catCount[b] - catCount[a]; });
+  var maxCat = Math.max.apply(null, cats.map(function (c) { return catCount[c]; }).concat([1]));
+  $("catBars").innerHTML = cats.map(function (c) {
+    return '<div class="bar-row"><span class="lbl">' + esc(c) + '</span><span class="bar-track"><span class="bar-fill" style="width:' +
+      ((catCount[c] / maxCat) * 100) + '%"></span></span><span class="cnt">' + catCount[c] + "</span></div>";
+  }).join("") || '<div class="empty">No categories — no findings were kept.</div>';
+
+  /* ---- agreement ---- */
+  var segBar = "", agreeTiles = "";
+  AGREE_ORDER.forEach(function (k) {
+    var c = agreeCount[k] || 0;
+    if (!c) return;
+    segBar += '<div style="width:' + ((c / Math.max(kept.length, 1)) * 100) + "%;background:" + AGREE_COLOR[k] +
+      '" title="' + esc(AGREE_LABEL[k]) + '"></div>';
+    agreeTiles += '<div class="agree-tile"><div class="n" style="color:' + AGREE_COLOR[k] + '">' + c +
+      '</div><div class="l">' + esc(AGREE_LABEL[k]) + "</div></div>";
+  });
+  $("agree").innerHTML =
+    '<div class="agree-bar">' + segBar + "</div>" +
+    '<div class="agree-tiles">' + (agreeTiles || '<div class="muted-note">No kept findings to verify.</div>') + "</div>";
+
+  /* ---- findings explorer ---- */
+  $("fsev").innerHTML = ['<option value="all">All severities</option>'].concat(
+    SEVS.map(function (s) { return '<option value="' + s + '">' + s.charAt(0).toUpperCase() + s.slice(1) + "</option>"; })
+  ).join("");
+  var catSet = {};
+  findings.forEach(function (f) { catSet[f.category || "other"] = 1; });
+  $("fcat").innerHTML = ['<option value="all">All categories</option>'].concat(
+    Object.keys(catSet).sort().map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + "</option>"; })
+  ).join("");
+
+  var state = { q: "", sev: "all", cat: "all", adj: "all", sort: "severity" };
+  var listEl = $("flist");
+
+  function matches(f) {
+    if (state.sev !== "all" && (f.severity || "info") !== state.sev) return false;
+    if (state.cat !== "all" && (f.category || "other") !== state.cat) return false;
+    if (state.adj !== "all" && (isKept(f) ? "kept" : "rejected") !== state.adj) return false;
+    if (state.q) {
+      var hay = [f.id, f.title, f.evidence, f.impact, f.recommendation, f.category, f.severity].join(" ").toLowerCase();
+      if (hay.indexOf(state.q) < 0) return false;
+    }
+    return true;
+  }
+
+  function sortKey(a, b) {
+    if (state.sort === "id") {
+      var d = idNum(a.id) - idNum(b.id);
+      return d !== 0 ? d : String(a.id).localeCompare(String(b.id));
+    }
+    var r = 0;
+    if (state.sort === "severity") r = sevWeight(a.severity) - sevWeight(b.severity);
+    else if (state.sort === "confidence") r = confWeight(a.confidence) - confWeight(b.confidence);
+    else if (state.sort === "category") r = String(a.category || "other").localeCompare(String(b.category || "other"));
+    if (r === 0) r = sevWeight(a.severity) - sevWeight(b.severity);
+    if (r === 0) r = idNum(a.id) - idNum(b.id);
+    return r;
+  }
+
+  function verdictCard(v) {
+    var color = verdictColor(v.verdict);
+    return '<div class="verdict-card"><div class="who">' +
+      '<span class="chip" style="background:' + color + '22;border-color:' + color + ";color:" + color + '">' +
+      esc(v.verdict || "?") + "</span><span>" + esc(v.verifier || "verifier") +
+      '</span><span class="m">' + esc(v.model || "") + "</span></div>" +
+      (v.severityCheck ? "<p><b>Severity:</b> " + fmt(v.severityCheck) + "</p>" : "") +
+      (v.notes ? "<p>" + fmt(v.notes) + "</p>" : "") +
+      "</div>";
+  }
+
+  function findingCard(f) {
+    var a = agreementOf(f);
+    var adj = isKept(f) ? (f.adjudication || "confirmed") : "rejected";
+    var adjChip = adj === "rejected"
+      ? '<span class="chip" style="background:#24304d;border-color:#24304d;color:#93a1bd">rejected</span>'
+      : "";
+    var head =
+      '<button class="finding-head" type="button" aria-expanded="false">' +
+      '<span class="sev-dot" style="background:' + sevColor(f.severity) + '"></span>' +
+      '<span class="id">' + esc(f.id) + "</span>" +
+      '<span class="t">' + esc(f.title || "Untitled finding") + "</span>" +
+      '<span class="chips">' +
+      '<span class="chip sev" style="background:' + sevColor(f.severity) + '22;color:' + sevColor(f.severity) + ";border-color:" + sevColor(f.severity) + '55">' + esc(f.severity || "info") + "</span>" +
+      '<span class="chip cat">' + esc(f.category || "other") + "</span>" +
+      '<span class="chip conf">' + esc(f.confidence || "—") + "</span>" +
+      '<span class="chip" style="background:' + (AGREE_COLOR[a] || "#8b98b3") + '22;color:' + (AGREE_COLOR[a] || "#8b98b3") + ";border-color:" + (AGREE_COLOR[a] || "#8b98b3") + '55">' + esc(a) + "</span>" +
+      adjChip +
+      "</span>" +
+      '<span class="chev">▾</span>' +
+      "</button>";
+    var body =
+      '<div class="finding-body">' +
+      '<dl class="kv"><dt>Impact</dt><dd>' + fmt(f.impact || "—") + "</dd></dl>" +
+      '<dl class="kv"><dt>Evidence</dt><dd><pre class="evidence">' + esc(f.evidence || "—") + "</pre></dd></dl>" +
+      '<dl class="kv"><dt>Recommendation</dt><dd>' + fmt(f.recommendation || "—") + "</dd></dl>" +
+      (f.modeNote ? '<dl class="kv"><dt>Mode note</dt><dd>' + fmt(f.modeNote) + "</dd></dl>" : "") +
+      ((f.verdicts || []).length
+        ? '<dl class="kv"><dt>Verification</dt><dd><div class="verdict-grid">' +
+          f.verdicts.map(verdictCard).join("") + "</div></dd></dl>"
+        : "") +
+      (f.adjudicationNote ? '<div class="adjudication"><b>Adjudication:</b> ' + fmt(f.adjudicationNote) + "</div>" : "") +
+      "</div>";
+    return '<article class="finding">' + head + body + "</article>";
+  }
+
+  function renderList() {
+    var shown = findings.filter(matches).sort(sortKey);
+    $("fcount").textContent = "Showing " + shown.length + " of " + findings.length;
+    if (!findings.length) {
+      listEl.innerHTML = '<div class="empty"><div class="big">✨</div>No findings were registered — the audit found nothing worth reporting.</div>';
+      return;
+    }
+    if (!shown.length) {
+      listEl.innerHTML = '<div class="empty">No findings match the current filters.</div>';
+      return;
+    }
+    listEl.innerHTML = shown.map(findingCard).join("");
+  }
+
+  listEl.addEventListener("click", function (e) {
+    var head = e.target.closest ? e.target.closest(".finding-head") : null;
+    if (!head) return;
+    var card = head.parentNode;
+    var open = card.classList.toggle("open");
+    head.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  $("expandAll").addEventListener("click", function () {
+    listEl.querySelectorAll(".finding").forEach(function (el) { el.classList.add("open"); });
+    listEl.querySelectorAll(".finding-head").forEach(function (el) { el.setAttribute("aria-expanded", "true"); });
+  });
+  $("collapseAll").addEventListener("click", function () {
+    listEl.querySelectorAll(".finding").forEach(function (el) { el.classList.remove("open"); });
+    listEl.querySelectorAll(".finding-head").forEach(function (el) { el.setAttribute("aria-expanded", "false"); });
+  });
+  $("fq").addEventListener("input", function () { state.q = this.value.toLowerCase().trim(); renderList(); });
+  $("fsev").addEventListener("change", function () { state.sev = this.value; renderList(); });
+  $("fcat").addEventListener("change", function () { state.cat = this.value; renderList(); });
+  $("fadj").addEventListener("change", function () { state.adj = this.value; renderList(); });
+  $("fsort").addEventListener("change", function () { state.sort = this.value; renderList(); });
+
+  $("keptCount").textContent = "— " + kept.length + " in report, " + rejected + " rejected";
+  renderList();
+
+  /* ---- false negatives ---- */
+  $("fnHint").textContent = fns.length ? "— found by the verifiers" : "";
+  $("fnList").innerHTML = fns.length
+    ? fns.map(function (fn) {
+        return '<div class="panel" style="margin-bottom:10px">' +
+          '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
+          '<span class="chip sev" style="background:' + sevColor(fn.severity) + '22;color:' + sevColor(fn.severity) + ";border-color:" + sevColor(fn.severity) + '55">' + esc(fn.severity || "info") + "</span>" +
+          '<span class="mono" style="color:var(--muted);font-size:12.5px">' + esc(fn.id || "FN") + "</span>" +
+          "<b>" + esc(fn.title || "Untitled") + "</b>" +
+          '<span class="chip cat">' + esc(fn.source || "verifier") + "</span>" +
+          "</div>" +
+          '<pre class="evidence" style="margin-top:10px">' + esc(fn.evidence || "—") + "</pre>" +
+          (fn.disposition ? '<p style="color:var(--muted);margin:10px 0 0"><b>Disposition:</b> ' + fmt(fn.disposition) + "</p>" : "") +
+          "</div>";
+      }).join("")
+    : '<div class="empty"><div class="big">🔍</div>No false negatives reported by the verifiers.</div>';
+
+  /* ---- not evaluated ---- */
+  $("neBody").innerHTML = notEvaluated.length
+    ? notEvaluated.map(function (n) {
+        return "<tr><td>" + fmt(n.check || "—") + "</td><td>" + fmt(n.reason || "—") + "</td></tr>";
+      }).join("")
+    : '<tr><td colspan="2" class="empty">Everything applicable was evaluated.</td></tr>';
+
+  /* ---- method ---- */
+  var modeText =
+    mode === "sandbox" ? "Sandbox audit — dependencies installed, software built and executed inside the sandbox."
+    : mode === "static" ? "Static check — read-only analysis; nothing was installed, built, or executed."
+    : "Unknown mode.";
+  var models = [];
+  models.push("<li><b>Main auditor:</b> " + esc(meta.mainAuditor || "—") + "</li>");
+  (meta.verifiers || []).forEach(function (v) { models.push("<li><b>Verifier:</b> " + esc(v) + "</li>"); });
+  models.push("<li><b>Mode:</b> " + esc(modeText) + "</li>");
+  if (meta.userNotes) models.push("<li><b>User notes:</b> " + fmt(meta.userNotes) + "</li>");
+  $("modelList").innerHTML = models.join("");
+
+  $("timeline").innerHTML = log.length
+    ? log.map(function (e) {
+        return "<li><div class=\"tl-phase\">" + esc(e.phase || "phase") + "</div>" +
+          '<div class="tl-meta">' + esc([e.agent, e.model].filter(Boolean).join(" · ")) + "</div>" +
+          '<div class="tl-sum">' + fmt(e.summary || "") + "</div></li>";
+      }).join("")
+    : '<li class="tl-sum">No timeline recorded.</li>';
+
+  /* ---- footer ---- */
+  $("footerLine").textContent =
+    "Software audit" + (meta.completed ? " — " + meta.completed : "") + " · generated by the software-audit skill · OpenCode";
+})();
+</script>
+</body>
+</html>

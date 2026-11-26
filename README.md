@@ -11,7 +11,7 @@ User: "Audit this project"
         │
         ▼
 ┌─────────────────────────────────────────────────────────────┐
-│  software-audit skill (orchestrator)                         │
+│  software-audit skill (orchestrator)                        │
 │                                                             │
 │  Step 0  asks the user two questions:                       │
 │            1. model & effort lineup (defaults below)        │
@@ -19,10 +19,10 @@ User: "Audit this project"
 │                                                             │
 │  1  explore ── recon of the target                          │
 │  2  task agents ── evidence + candidate findings, parallel  │
-│  3  main-auditor ── synthesis → findings register            │
+│  3  main-auditor ── synthesis → findings register           │
 │  4  verifier-glm + verifier-deepseek ── independent         │
 │     cross-verification (parallel, different model families) │
-│  5  orchestrator ── adjudication → REPORT.md                 │
+│  5  orchestrator ── adjudication → REPORT.md + REPORT.html  │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -61,10 +61,15 @@ software_audit/
     └── skills/
         └── software-audit/
             ├── SKILL.md                   ← the orchestrator skill (entry point)
-            └── references/
-                ├── models.md              model lineup & override rules
-                ├── modes.md               static vs. sandbox definitions
-                └── orchestration.md       phases, registry, finding/verdict formats, report layout
+            ├── references/
+            │   ├── models.md              model lineup & override rules
+            │   ├── modes.md               static vs. sandbox definitions
+            │   ├── orchestration.md       phases, registry, finding/verdict formats, report layout
+            │   └── report-data.md         JSON schema for the interactive report data
+            ├── scripts/
+            │   └── build_report.py        builds REPORT.html from report-data.json (stdlib only)
+            └── assets/
+                └── report-template.html   self-contained interactive report template
 ```
 
 ## Using it
@@ -78,7 +83,10 @@ software_audit/
   project" — the skill is advertised by its description and loaded when relevant.
 
 Shared audit state (context, evidence, findings, verdicts, final report) lives in
-`audit-report/` under the session working directory.
+`audit-report/` under the session working directory. Two final deliverables:
+`REPORT.md` (the full markdown report) and `REPORT.html` (an interactive report —
+dashboard, verification agreement, filterable findings explorer, audit timeline —
+built from `report-data.json` by `scripts/build_report.py`).
 
 ## Status
 
@@ -87,6 +95,8 @@ Built so far (step-by-step construction, in progress):
 - ✅ Orchestrator skill with the two startup questions (model lineup, audit mode)
 - ✅ Model-role agents: `main-auditor`, `verifier-glm`, `verifier-deepseek`
 - ✅ Orchestration framework: phases, finding/verdict formats, report layout
+- ✅ Interactive HTML report — dashboard, severity/category charts, verification
+  agreement, filterable findings explorer, audit timeline (`scripts/build_report.py`)
 - ⏳ **Task subagents** (one per audit dimension — security, dependencies, licensing, …)
   are added next, step by step
 
