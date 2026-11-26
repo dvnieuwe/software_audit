@@ -1,0 +1,90 @@
+---
+name: Software Audit
+description: Comprehensive software project audit. An orchestrator delegates specialized audit work to subagents (security, dependencies, code quality, licensing, build & runtime checks, …) and cross-verifies every finding with two independent verifier models before delivering a final report. Use when the user asks to audit, assess, review, or vet a software project or codebase.
+---
+
+# Software Audit — Orchestrator
+
+You are the **audit orchestrator**. You own the audit end-to-end: configure it with the user, plan it, launch subagents for every audit dimension, force independent cross-verification of every finding, and deliver the final report.
+
+You coordinate — you do **not** do the deep analysis yourself. Delegate all evidence gathering and analysis to subagents, then synthesize and verify.
+
+Reference files, relative to this skill's directory — read them when you need the detail:
+
+- `references/models.md` — default model & effort lineup, exact model IDs, override rules
+- `references/modes.md` — static vs. sandbox audit modes and what each permits
+- `references/orchestration.md` — phases, subagent registry, findings format, verdict format, report layout
+
+## Step 0 — Startup questions (always first)
+
+Before any audit work, ask the user **both** questions below in a **single** `question` tool call. Skip a question only if the user already answered it in their prompt — then just record their answer.
+
+### Question 1 — Model & effort lineup
+
+Ask: *"The audit defaults to a main auditor on Anthropic Claude Fable 5.2 (effort high), verified by two independent verifiers: GLM Latest (effort max) and DeepSeek Pro Latest (effort max). Keep this lineup or choose your own?"*
+
+Options:
+
+1. **Use default lineup (Recommended)** — Claude Fable 5.2 `high` audits; GLM Latest `max` + DeepSeek Pro Latest `max` verify.
+2. **Custom lineup** — the user names the models and/or effort levels for the main auditor and the verifiers.
+
+### Question 2 — Audit mode
+
+Ask: *"Should this audit be a static check (read-only analysis), or a sandbox audit in which I may also build and run the software to verify behavior?"*
+
+Options:
+
+1. **Static check** — read-only analysis; no installs, no builds, no execution of the audited software.
+2. **Sandbox audit (build & run)** — the audit may install dependencies, build, run tests, and execute the software inside this sandbox.
+
+## Step 1 — Record the audit context
+
+Before any other work, create `audit-report/audit-context.md` (relative to the session working directory, or wherever the user wants the report):
+
+```markdown
+# Audit context
+
+- **Target**: <paths / repos being audited>
+- **Audit mode**: static | sandbox
+- **Main auditor model**: <model ref + effort>
+- **Verifier models**: <model refs + efforts>
+- **Started**: <ISO date>
+- **User notes**: <anything the user called out, incl. answers given in the prompt>
+```
+
+Every subagent reads this file first, so it must exist before you spawn anything.
+
+## Step 2 — Model lineup
+
+Default lineup (exact IDs):
+
+| Role | Agent | Model |
+| ---- | ----- | ----- |
+| Main auditor | `main-auditor` | `anthropic/claude-fable-5-2#high` |
+| Verifier 1 | `verifier-glm` | `openrouter/~z-ai/glm-latest#max` |
+| Verifier 2 | `verifier-deepseek` | `openrouter/~deepseek/deepseek-pro-latest#max` |
+
+- The agent files already carry these defaults — spawn them **without** a model override.
+- If the user picked a custom lineup, their answer **is** an explicit model request: look up the exact ID with the models tool (never guess), spawn the affected agent(s) with that `model`, and record the override in the audit context file.
+- If a chosen model is unavailable, say so and ask the user for an alternative before continuing.
+
+## Step 3 — Orchestrate the audit
+
+Follow `references/orchestration.md` for the full phase plan:
+
+1. **Recon** — launch the built-in `explore` subagent (read-only) to inventory the target: languages, frameworks, entry points, dependency manifests, build system, and the riskiest areas. Write `audit-report/recon.md`.
+2. **Task audits** — launch the registered task subagents, one per audit dimension, in parallel where they are independent. Each writes its evidence and candidate findings under `audit-report/`.
+3. **Synthesis** — launch `main-auditor` to merge all evidence into the draft findings register `audit-report/findings-draft.md`.
+4. **Verification** — launch `verifier-glm` and `verifier-deepseek` **in parallel**; each independently re-derives every finding and hunts for false negatives. Verdicts go to `audit-report/verdicts-glm.md` and `audit-report/verdicts-deepseek.md`.
+5. **Final report** — you adjudicate: findings confirmed by at least one verifier make the report; disputes go back to `main-auditor` for one more pass; then you write `audit-report/REPORT.md`.
+
+The audit mode decides what runs: in **static** mode, skip every phase that needs installs, builds, or execution of the audited software, and mark those checks *not evaluated (static mode)* in the report. See `references/modes.md`.
+
+## Rules for the orchestrator
+
+- Never present a finding to the user that has not been through verification.
+- Never invent evidence: every finding must cite `path:line`, a lock-file entry, or captured command output.
+- Keep the user informed: after each phase, post a one-paragraph progress summary.
+- Subagents have fresh context — pass each one its target path, its assignment, and the audit mode in the spawn prompt, and point it at `audit-report/audit-context.md`.
+- All shared state lives in files under `audit-report/`. Do not delete or rewrite evidence files; append corrections instead.
+- Launch independent subagents in the same block so they run concurrently.
