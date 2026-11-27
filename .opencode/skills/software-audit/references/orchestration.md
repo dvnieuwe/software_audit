@@ -7,7 +7,7 @@ Phases, subagent registry, and the shared data formats. The orchestrator runs th
 | # | Phase | Runs on | Output |
 | - | ----- | ------- | ------ |
 | 0 | Startup | orchestrator | `audit-report/audit-context.md` |
-| 1 | Recon | built-in `explore` subagent (read-only) | `audit-report/recon.md` |
+| 1 | Recon & baseline statistics | built-in `explore` + `stats-collector`, in parallel | `audit-report/recon.md`, `audit-report/stats.json`, `audit-report/stats.md` |
 | 2 | Task audits | registered task subagents, in parallel where independent | `audit-report/evidence/<task>.md` |
 | 3 | Synthesis | `main-auditor` | `audit-report/findings-draft.md` |
 | 4 | Verification | `verifier-glm` + `verifier-deepseek`, in parallel | `audit-report/verdicts-glm.md`, `audit-report/verdicts-deepseek.md` |
@@ -16,13 +16,19 @@ Phases, subagent registry, and the shared data formats. The orchestrator runs th
 ### Phase 0 — Startup
 Ask the two startup questions (`SKILL.md` Step 0), then write `audit-report/audit-context.md`. Create the `audit-report/` directory tree (`audit-report/evidence/`) before spawning anything.
 
-### Phase 1 — Recon
-Launch the built-in `explore` subagent (read-only, no model override needed) to inventory the target:
-languages and versions, frameworks, entry points, dependency manifests and lock files, build/test system, repository size and structure, git history highlights, and the areas most worth deep auditing. Output: `audit-report/recon.md`. The orchestrator turns this into the audit plan and decides which task agents to launch.
+### Phase 1 — Recon & baseline statistics
+Launch both agents **in the same block** — they are independent:
+
+- **Built-in `explore`** (read-only, no model override needed) inventories the target: languages and versions, frameworks, entry points, dependency manifests and lock files, build/test system, repository size and structure, git history highlights, and the areas most worth deep auditing → `audit-report/recon.md`.
+- **`stats-collector`** quantifies the codebase — total size, lines of code / documentation / test, per language — by running `scripts/collect_stats.py` → `audit-report/stats.json` (machine-readable baseline, schema: `references/stats.md`) + `audit-report/stats.md` (human-readable, with the agent's notes on exclusions and anomalies).
+
+The orchestrator turns both into the audit plan: which task agents to launch, and the baseline numbers every later phase quantifies against (findings per KLOC, test-to-code ratio, documentation coverage).
 
 ### Phase 2 — Task audits
 Launch one registered task subagent per audit dimension (see registry below), in parallel where independent. Each agent:
-reads `audit-context.md` + `recon.md`, does its own evidence gathering for its dimension, and writes `audit-report/evidence/<dimension>.md` — raw evidence plus **candidate findings** in the standard finding format.
+reads `audit-context.md` + `recon.md` + `stats.json` — the quantitative baseline —, does its own evidence gathering for its dimension, and writes `audit-report/evidence/<dimension>.md` — raw evidence plus **candidate findings** in the standard finding format. Quantify where it matters: findings per KLOC, per-language weight, test-to-code ratio — denominators always come from `stats.json`, never ad-hoc recomputation.
+
+The **dependency audit** (`dependency-auditor`) additionally writes machine-readable `audit-report/deps-data.json` — every tool & library: used version, latest version, advisories, license — and runs `scripts/score_dependencies.py` → `audit-report/scores.json`, the audit's **freshness / vulnerability / license scores** (schemas & formulas: `references/deps.md`).
 
 ### Phase 3 — Synthesis
 `main-auditor` reads all evidence files, cross-cuts them (patterns that only appear across files), hunts false negatives, deduplicates, and writes `audit-report/findings-draft.md` — the single findings register in the standard format.
@@ -40,7 +46,7 @@ Write `audit-report/REPORT.md` (layout below) and give the user the executive su
 
 Then build the interactive HTML report:
 
-1. Transcribe the adjudicated results — findings with their verdict trails, false negatives, not-evaluated checks, and the phase log — into `audit-report/report-data.json`. Schema and field rules: `references/report-data.md`.
+1. Transcribe the adjudicated results — findings with their verdict trails, false negatives, not-evaluated checks, and the phase log — into `audit-report/report-data.json`, **plus `scores` and `dependencies` verbatim from `audit-report/scores.json`** (schema & rules: `references/report-data.md`, formulas: `references/deps.md`). Schema and field rules: `references/report-data.md`.
 2. Build it: `python3 <skill-dir>/scripts/build_report.py audit-report/report-data.json audit-report/REPORT.html` (script path relative to this skill's directory; the template lives in this skill's `assets/`). The script needs only the Python 3 standard library, so it works in static mode too.
 3. Cross-check the HTML's headline numbers against `REPORT.md` — same totals, same severity counts — then point the user at `audit-report/REPORT.html` alongside the markdown report.
 
@@ -51,6 +57,8 @@ Then build the interactive HTML report:
 | `main-auditor` | `anthropic/claude-fable-5-2#high` | subagent | Deep analysis, cross-cutting, synthesis, adjudication support | defined |
 | `verifier-glm` | `openrouter/~z-ai/glm-latest#max` | subagent | Independent adversarial verification, false-negative hunt | defined |
 | `verifier-deepseek` | `openrouter/~deepseek/deepseek-pro-latest#max` | subagent | Independent adversarial verification, false-negative hunt | defined |
+| `stats-collector` | inherits session model | subagent | Quantitative baseline: total size, LOC / doc / test lines, per language → `stats.json` + `stats.md` (phase 1) | defined |
+| `dependency-auditor` | inherits session model | subagent | Tools & libraries: used/latest versions, advisories, licenses → `deps-data.json` + `scores.json` (phase 2) | defined |
 | task agents (one per audit dimension) | — | subagent | Evidence gathering + candidate findings per dimension | *to be added step by step* |
 
 New task agents are added as `.opencode/agents/<name>.md` and registered here with their dimension, model, and permissions.
@@ -103,7 +111,11 @@ Plus a false-negative section at the end:
 audit-report/
 ├── audit-context.md        # configuration: target, mode, model lineup
 ├── recon.md                # target inventory (phase 1)
+├── stats.json              # quantitative baseline (phase 1) — schema: references/stats.md
+├── stats.md                # human-readable baseline + agent notes (phase 1)
 ├── evidence/               # task agents' raw evidence + candidate findings (phase 2)
+├── deps-data.json          # dependency & tooling data (phase 2) — schema: references/deps.md
+├── scores.json             # dependency scores (phase 2) — written by scripts/score_dependencies.py
 ├── findings-draft.md      # main auditor's findings register (phase 3)
 ├── verdicts-glm.md        # verifier 1 (phase 4)
 ├── verdicts-deepseek.md   # verifier 2 (phase 4)
@@ -115,8 +127,9 @@ audit-report/
 `REPORT.md` structure:
 
 1. **Executive summary** — overall risk, counts by severity, the three things to fix first
-2. **Scope & method** — target, mode, model lineup, what was and was not evaluated
-3. **Findings** — full register with per-finding verdict trail (which verifier confirmed/adjusted)
-4. **Disagreements & adjudication** — how disputes were resolved
-5. **Not evaluated** — checks skipped due to mode or missing tooling
-6. **Raw evidence index** — pointers into `evidence/`
+2. **Scope & method** — target, mode, model lineup, baseline statistics (size, LOC / doc / test, top languages — from `stats.json`), what was and was not evaluated
+3. **Scores** — dependency scores from `scores.json` (freshness, vulnerability, license, overall), the per-dependency table (used / latest / advisories / license), and the license concerns
+4. **Findings** — full register with per-finding verdict trail (which verifier confirmed/adjusted)
+5. **Disagreements & adjudication** — how disputes were resolved
+6. **Not evaluated** — checks skipped due to mode or missing tooling
+7. **Raw evidence index** — pointers into `evidence/`

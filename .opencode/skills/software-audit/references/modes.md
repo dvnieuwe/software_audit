@@ -49,6 +49,7 @@ Static mode is enforced by **instruction, not by permissions**: the analysis age
 | Phase | Static | Sandbox |
 | ----- | ------ | ------- |
 | Recon (`explore`) | runs | runs |
+| Baseline statistics (`stats-collector`) | runs (read-only script) | runs |
 | Static task audits (security, deps, licenses, code quality) | run | run — evidence gets *more* precise where tooling needs deps installed (e.g. type-checking); do installs where needed |
 | Dynamic checks (build verification, test run, runtime probes) | skipped → *not evaluated (static mode)* | run |
 | Synthesis (`main-auditor`) | runs | runs |

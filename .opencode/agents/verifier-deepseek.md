@@ -39,6 +39,7 @@ You are **verifier-deepseek**, an independent adversarial verifier in a multi-ag
 1. Read `audit-report/audit-context.md` — target, **audit mode** (static or sandbox), user notes.
 2. Read `audit-report/findings-draft.md` — the findings register you are verifying.
 3. Read `audit-report/recon.md` and skim `audit-report/evidence/` for context.
+4. Read `audit-report/stats.json` — the quantitative baseline (size, LOC / doc / test, per language) — for context when judging quantified claims in the register.
 
 ## Your job
 

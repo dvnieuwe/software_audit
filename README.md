@@ -17,8 +17,8 @@ User: "Audit this project"
 │            1. model & effort lineup (defaults below)        │
 │            2. audit mode: static check or sandbox           │
 │                                                             │
-│  1  explore ── recon of the target                          │
-│  2  task agents ── evidence + candidate findings, parallel  │
+│  1  explore + stats-collector ── recon + baseline numbers   │
+│  2  task agents ── evidence, candidate findings, scores     │
 │  3  main-auditor ── synthesis → findings register           │
 │  4  verifier-glm + verifier-deepseek ── independent         │
 │     cross-verification (parallel, different model families) │
@@ -57,7 +57,9 @@ software_audit/
     ├── agents/                            ← the subagents
     │   ├── main-auditor.md                Claude Fable 5.2 high — analysis & synthesis
     │   ├── verifier-glm.md                GLM Latest max — adversarial verification
-    │   └── verifier-deepseek.md            DeepSeek Pro Latest max — adversarial verification
+    │   ├── verifier-deepseek.md           DeepSeek Pro Latest max — adversarial verification
+    │   ├── stats-collector.md             inherits session model — quantitative baseline
+    │   └── dependency-auditor.md          inherits session model — tools & libraries + scores
     └── skills/
         └── software-audit/
             ├── SKILL.md                   ← the orchestrator skill (entry point)
@@ -65,9 +67,13 @@ software_audit/
             │   ├── models.md              model lineup & override rules
             │   ├── modes.md               static vs. sandbox definitions
             │   ├── orchestration.md       phases, registry, finding/verdict formats, report layout
-            │   └── report-data.md         JSON schema for the interactive report data
+            │   ├── report-data.md         JSON schema for the interactive report data
+            │   ├── stats.md               JSON schema + definitions for the quantitative baseline
+            │   └── deps.md                deps-data/scores schemas, license categories, scoring formulas
             ├── scripts/
-            │   └── build_report.py        builds REPORT.html from report-data.json (stdlib only)
+            │   ├── build_report.py        builds REPORT.html from report-data.json (stdlib only)
+            │   ├── collect_stats.py       collects the baseline: size, LOC/doc/test, per language
+            │   └── score_dependencies.py  scores the dependency data: freshness, vulnerability, license
             └── assets/
                 └── report-template.html   self-contained interactive report template
 ```
@@ -83,7 +89,10 @@ software_audit/
   project" — the skill is advertised by its description and loaded when relevant.
 
 Shared audit state (context, evidence, findings, verdicts, final report) lives in
-`audit-report/` under the session working directory. Two final deliverables:
+`audit-report/` under the session working directory. Phase 1 also collects the
+**quantitative baseline** (`stats.json` / `stats.md`: total size, lines of code /
+documentation / test, per language) — every later score is computed against these
+numbers. Two final deliverables:
 `REPORT.md` (the full markdown report) and `REPORT.html` (an interactive report —
 dashboard, verification agreement, filterable findings explorer, audit timeline —
 built from `report-data.json` by `scripts/build_report.py`).
@@ -97,8 +106,15 @@ Built so far (step-by-step construction, in progress):
 - ✅ Orchestration framework: phases, finding/verdict formats, report layout
 - ✅ Interactive HTML report — dashboard, severity/category charts, verification
   agreement, filterable findings explorer, audit timeline (`scripts/build_report.py`)
+- ✅ Quantitative baseline — `stats-collector` agent + `scripts/collect_stats.py`:
+  total size, LOC / doc / test lines, per language → `audit-report/stats.json` + `stats.md`
+- ✅ Dependency & tooling audit — `dependency-auditor` agent: versions (static vs.
+  installed), latest, advisories, licenses → `deps-data.json`, scored by
+  `scripts/score_dependencies.py` → **freshness / vulnerability / license scores** → `scores.json`,
+  rendered as the Scores section + dependency table in the HTML report
 - ⏳ **Task subagents** (one per audit dimension — security, dependencies, licensing, …)
-  are added next, step by step
+  are added next, step by step (`stats-collector` was the first; scoring rules anchor
+  against its baseline)
 
 The finding and verdict formats are defined both in
 `references/orchestration.md` (canonical) and in the agent system prompts — keep them in

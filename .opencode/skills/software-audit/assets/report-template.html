@@ -187,6 +187,15 @@
 
   footer { border-top: 1px solid var(--border); margin-top: 30px; padding: 18px 0 30px; color: var(--muted); font-size: 12.5px; }
 
+  /* scores */
+  .score-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 14px; }
+  .score-card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .score-card .t { font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .score-card .num { font-size: 30px; font-weight: 700; line-height: 1.15; margin: 6px 0 2px; }
+  .score-card .num .max { color: var(--muted); font-size: 15px; font-weight: 600; }
+  .score-card .lbl { font-size: 12px; font-weight: 700; }
+  .score-card .det { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+
   .error-banner { background: rgba(255,92,107,.12); border: 1px solid rgba(255,92,107,.4); color: #ffb3ba; padding: 12px 16px; border-radius: 10px; margin: 20px 0; }
 
   @media print {
@@ -211,6 +220,7 @@
 <nav class="topnav">
   <div class="nav-inner">
     <a href="#summary">Summary</a>
+    <a href="#scores">Scores</a>
     <a href="#insights">Insights</a>
     <a href="#findings">Findings</a>
     <a href="#false-negatives">False negatives</a>
@@ -248,6 +258,11 @@
         </div>
       </div>
     </div>
+  </section>
+
+  <section id="scores">
+    <h2>Scores</h2>
+    <div id="scoresWrap"></div>
   </section>
 
   <section id="insights">
@@ -365,6 +380,10 @@ window.AUDIT_DATA = /*__AUDIT_DATA__*/null;
   };
   var AGREE_ORDER = ["confirmed", "adjusted", "contested", "insufficient", "unverified"];
 
+  var LABEL_COLOR = { good: "#35d68f", ok: "#55aaff", attention: "#ffc857", poor: "#ff5c6b", "not evaluated": "#8b98b3" };
+  var FRESH_COLOR = { current: "#35d68f", "patch-behind": "#55aaff", "minor-behind": "#ffc857", "major-behind": "#ff9648", unknown: "#8b98b3" };
+  var LIC_COLOR = { permissive: "#35d68f", "weak-copyleft": "#ffc857", "strong-copyleft": "#ff5c6b", "network-copyleft": "#c07bff", commercial: "#55aaff", unknown: "#8b98b3" };
+
   function agreementOf(f) {
     var vs = (f.verdicts || []).map(function (v) { return v.verdict; });
     if (!vs.length) return "unverified";
@@ -410,6 +429,10 @@ window.AUDIT_DATA = /*__AUDIT_DATA__*/null;
   var dateRange = [meta.started, meta.completed].filter(Boolean).join(" → ");
   if (dateRange) badges.push('<span class="badge">' + esc(dateRange) + "</span>");
   badges.push('<span class="badge">' + kept.length + " findings</span>");
+  if (data.scores && data.scores.overall && data.scores.overall.score != null) {
+    badges.push('<span class="badge" style="color:' + (LABEL_COLOR[data.scores.overall.label] || "#8b98b3") +
+      '">Dependency score ' + data.scores.overall.score + " / 10 · " + esc(data.scores.overall.label || "") + "</span>");
+  }
   $("heroBadges").innerHTML = badges.join("");
 
   /* ---- stats ---- */
@@ -478,6 +501,118 @@ window.AUDIT_DATA = /*__AUDIT_DATA__*/null;
   $("agree").innerHTML =
     '<div class="agree-bar">' + segBar + "</div>" +
     '<div class="agree-tiles">' + (agreeTiles || '<div class="muted-note">No kept findings to verify.</div>') + "</div>";
+
+  /* ---- scores & dependencies ---- */
+  var scores = data.scores || null;
+  var scoresWrap = $("scoresWrap");
+  if (!scores) {
+    scoresWrap.innerHTML = '<div class="panel muted-note" style="margin:0">No scores — the dependency &amp; tooling scoring was not part of this audit.</div>';
+  } else {
+    var dims = scores.dimensions || {};
+    var DIM_TITLE = { freshness: "Freshness — tools & libraries", vulnerability: "Vulnerability exposure", license: "License hygiene" };
+    function scoreCard(title, d) {
+      var color = d && d.score != null ? (LABEL_COLOR[d.label] || "#8b98b3") : "#8b98b3";
+      var num = d && d.score != null ? d.score : "—";
+      var max = d && d.score != null ? ' <span class="max">/ 10</span>' : "";
+      return '<div class="score-card"><div class="t">' + esc(title) + '</div>' +
+        '<div class="num" style="color:' + color + '">' + num + max + '</div>' +
+        '<div class="lbl" style="color:' + color + '">' + esc((d && d.label) || "not evaluated") + '</div>' +
+        '<div class="det">' + esc((d && d.detail) || "") + '</div></div>';
+    }
+    var scoreCards = scoreCard("Overall", scores.overall);
+    Object.keys(DIM_TITLE).forEach(function (k) {
+      if (dims[k]) scoreCards += scoreCard(DIM_TITLE[k], dims[k]);
+    });
+
+    var deps = Array.isArray(data.dependencies) ? data.dependencies : [];
+    var depTable = "";
+    if (deps.length) {
+      depTable = '<div class="panel"><div class="filters">' +
+        '<input type="search" id="dq" placeholder="Search dependencies… (name, ecosystem, license, advisory)">' +
+        '<span class="count" id="dcount"></span></div>' +
+        '<table class="ne"><thead><tr><th>Dependency</th><th>Used</th><th>Latest</th><th>Freshness</th><th>Advisories</th><th>License</th></tr></thead>' +
+        '<tbody id="depBody"></tbody></table></div>';
+    }
+    scoresWrap.innerHTML = '<div class="score-cards">' + scoreCards + "</div>" + depTable;
+
+    if (deps.length) {
+      var depState = { q: "" };
+      var SEVW = { critical: 0, high: 1, medium: 2, low: 3 };
+      function depVulnWeight(d) {
+        var vs = d.vulnerabilities || [];
+        if (!vs.length) return 99;
+        return Math.min.apply(null, vs.map(function (v) {
+          var s = String(v.severity || "").toLowerCase();
+          return SEVW[s] != null ? SEVW[s] : 4;
+        }));
+      }
+      function depName(d) {
+        var bits = ["<b>" + esc(d.name || "?") + "</b>"];
+        if (d.ecosystem) bits.push('<span class="chip cat">' + esc(d.ecosystem) + "</span>");
+        bits.push('<span class="chip cat">' + esc(d.direct ? "direct" : "transitive") + "</span>");
+        if (d.type && d.type !== "library") bits.push('<span class="chip cat">' + esc(d.type) + "</span>");
+        var out = bits.join(" ");
+        if (d.concern) {
+          var note = (d.license && d.license.note) || "license or advisory concern";
+          out += ' <span title="' + esc(note) + '" style="color:var(--high)">⚠</span>';
+        }
+        return out;
+      }
+      function depFresh(d) {
+        var st = (d.freshness && d.freshness.status) || "unknown";
+        var c = FRESH_COLOR[st] || "#8b98b3";
+        return '<span class="chip" style="background:' + c + "22;color:" + c + ";border-color:" + c + '55">' + esc(st) + "</span>";
+      }
+      function depVulns(d) {
+        var vs = d.vulnerabilities || [];
+        if (!vs.length) return '<span style="color:var(--muted)">—</span>';
+        var by = {};
+        vs.forEach(function (v) { var s = String(v.severity || "?").toLowerCase(); by[s] = (by[s] || 0) + 1; });
+        return Object.keys(by).map(function (s) {
+          var ids = vs.filter(function (v) { return String(v.severity || "?").toLowerCase() === s; })
+            .map(function (v) { return v.id || ""; }).join(", ");
+          var c = sevColor(s);
+          return '<span class="chip sev" title="' + esc(ids) + '" style="background:' + c + "22;color:" + c + ";border-color:" + c + '55">' + esc(s) + " ×" + by[s] + "</span>";
+        }).join(" ");
+      }
+      function depLic(d) {
+        var lic = d.license || {};
+        var cat = lic.category || "unknown";
+        var c = LIC_COLOR[cat] || "#8b98b3";
+        var label = lic.spdx || (cat === "unknown" ? "unknown" : cat);
+        var title = [lic.note, "source: " + (lic.source || "?")].filter(Boolean).join(" — ");
+        return '<span class="chip" title="' + esc(title) + '" style="background:' + c + "22;color:" + c + ";border-color:" + c + '55">' + esc(label) + "</span>";
+      }
+      function renderDeps() {
+        var list = deps.filter(function (d) {
+          if (!depState.q) return true;
+          var hay = [d.name, d.ecosystem, d.license && d.license.spdx, d.license && d.license.category,
+            (d.vulnerabilities || []).map(function (v) { return v.id; }).join(" ")].join(" ").toLowerCase();
+          return hay.indexOf(depState.q) >= 0;
+        }).sort(function (a, b) {
+          var d = depVulnWeight(a) - depVulnWeight(b);
+          if (d) return d;
+          var fp = (((a.freshness || {}).points != null) ? a.freshness.points : 5) -
+            (((b.freshness || {}).points != null) ? b.freshness.points : 5);
+          if (fp) return fp;
+          return String(a.name || "").localeCompare(String(b.name || ""));
+        });
+        $("dcount").textContent = "Showing " + list.length + " of " + deps.length;
+        $("depBody").innerHTML = list.map(function (d) {
+          return "<tr>" +
+            "<td>" + depName(d) + "</td>" +
+            '<td><span class="mono">' + esc(d.used || "—") + '</span>' +
+            '<div style="color:var(--muted);font-size:11.5px">' + esc(d.resolution || "") + "</div></td>" +
+            '<td class="mono">' + esc(d.latest || "—") + "</td>" +
+            "<td>" + depFresh(d) + "</td>" +
+            "<td>" + depVulns(d) + "</td>" +
+            "<td>" + depLic(d) + "</td></tr>";
+        }).join("") || '<tr><td colspan="6" class="empty">No dependencies match the current filter.</td></tr>';
+      }
+      $("dq").addEventListener("input", function () { depState.q = this.value.toLowerCase().trim(); renderDeps(); });
+      renderDeps();
+    }
+  }
 
   /* ---- findings explorer ---- */
   $("fsev").innerHTML = ['<option value="all">All severities</option>'].concat(

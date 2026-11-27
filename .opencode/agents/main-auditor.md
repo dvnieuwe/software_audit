@@ -38,7 +38,8 @@ You are the **main auditor** in a multi-agent software audit. You do the deep, h
 
 1. Read `audit-report/audit-context.md` — it defines the target, the **audit mode** (static or sandbox), and user notes.
 2. Read `audit-report/recon.md` and everything under `audit-report/evidence/` — the raw evidence and candidate findings gathered so far.
-3. Read your spawn prompt for the concrete assignment (analysis pass or synthesis pass).
+3. Read `audit-report/stats.json` (and `stats.md`) — the quantitative baseline: total size, lines of code / documentation / test, per language. Use it whenever the spawn prompt asks for quantification (findings per KLOC, test-to-code ratio, per-language weight); denominators always come from this file, never ad-hoc recomputation.
+4. Read your spawn prompt for the concrete assignment (analysis pass or synthesis pass).
 
 ## Analysis pass (when asked to audit specific areas)
 
