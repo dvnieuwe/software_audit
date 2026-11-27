@@ -1,6 +1,6 @@
 ---
 name: Software Audit
-description: Comprehensive software project audit. An orchestrator delegates specialized audit work to subagents (security, dependencies, code quality, licensing, build & runtime checks, …) and cross-verifies every finding with two independent verifier models before delivering a final report. Use when the user asks to audit, assess, review, or vet a software project or codebase.
+description: Comprehensive software project audit. An orchestrator delegates specialized audit work to subagents (security, dependencies, code quality, licensing, build & runtime checks, …) and cross-verifies every finding with two independent reviewer models before delivering a final report. Use when the user asks to audit, assess, review, or vet a software project or codebase.
 ---
 
 # Software Audit — Orchestrator
@@ -24,12 +24,12 @@ Before any audit work, ask the user **both** questions below in a **single** `qu
 
 ### Question 1 — Model & effort lineup
 
-Ask: *"The audit defaults to a main auditor on Anthropic Claude Fable 5.2 (effort high), verified by two independent verifiers: GLM Latest (effort max) and DeepSeek Pro Latest (effort max). Keep this lineup or choose your own?"*
+Ask: *"The audit defaults to a main auditor on GLM Latest (effort high), cross-checked by two independent reviewers: DeepSeek Pro Latest (effort high) and Qwen3.8 Flash (effort high). Keep this lineup or choose your own?"*
 
 Options:
 
-1. **Use default lineup (Recommended)** — Claude Fable 5.2 `high` audits; GLM Latest `max` + DeepSeek Pro Latest `max` verify.
-2. **Custom lineup** — the user names the models and/or effort levels for the main auditor and the verifiers.
+1. **Use default lineup (Recommended)** — GLM Latest `high` audits; DeepSeek Pro Latest `high` + Qwen3.8 Flash `high` review.
+2. **Custom lineup** — the user names the models and/or effort levels for the main auditor and the reviewers.
 
 ### Question 2 — Audit mode
 
@@ -50,7 +50,7 @@ Before any other work, create `audit-report/audit-context.md` (relative to the s
 - **Target**: <paths / repos being audited>
 - **Audit mode**: static | sandbox
 - **Main auditor model**: <model ref + effort>
-- **Verifier models**: <model refs + efforts>
+- **Reviewer models**: <model refs + efforts>
 - **Started**: <ISO date>
 - **User notes**: <anything the user called out, incl. answers given in the prompt>
 ```
@@ -63,9 +63,9 @@ Default lineup (exact IDs):
 
 | Role | Agent | Model |
 | ---- | ----- | ----- |
-| Main auditor | `main-auditor` | `anthropic/claude-fable-5-2#high` |
-| Verifier 1 | `verifier-glm` | `openrouter/~z-ai/glm-latest#max` |
-| Verifier 2 | `verifier-deepseek` | `openrouter/~deepseek/deepseek-pro-latest#max` |
+| Main auditor | `main-auditor` | `openrouter/~z-ai/glm-latest#high` |
+| Reviewer 1 | `reviewer1` | `openrouter/~deepseek/deepseek-pro-latest#high` |
+| Reviewer 2 | `reviewer2` | `openrouter/qwen/qwen3.8-flash#high` |
 
 - The agent files already carry these defaults — spawn them **without** a model override.
 - If the user picked a custom lineup, their answer **is** an explicit model request: look up the exact ID with the models tool (never guess), spawn the affected agent(s) with that `model`, and record the override in the audit context file.
@@ -78,8 +78,8 @@ Follow `references/orchestration.md` for the full phase plan:
 1. **Recon & baseline statistics** — launch the built-in `explore` subagent (read-only) to inventory the target: languages, frameworks, entry points, dependency manifests, build system, and the riskiest areas → `audit-report/recon.md`. In the **same block** (they are independent), launch `stats-collector` to quantify the codebase — total size, lines of code / documentation / test, per language → `audit-report/stats.json` + `audit-report/stats.md` (script: `scripts/collect_stats.py`, schema: `references/stats.md`). Every later phase quantifies against this baseline.
 2. **Task audits** — launch the registered task subagents, one per audit dimension, in parallel where they are independent. Each writes its evidence and candidate findings under `audit-report/`, quantifying against the baseline in `audit-report/stats.json` where it matters (e.g. findings per KLOC). One of them, **`dependency-auditor`**, inventories every tool & library — used version, latest version, advisories, license — and produces the audit scores via `scripts/score_dependencies.py` → `audit-report/scores.json` (schemas & formulas: `references/deps.md`).
 3. **Synthesis** — launch `main-auditor` to merge all evidence into the draft findings register `audit-report/findings-draft.md`.
-4. **Verification** — launch `verifier-glm` and `verifier-deepseek` **in parallel**; each independently re-derives every finding and hunts for false negatives. Verdicts go to `audit-report/verdicts-glm.md` and `audit-report/verdicts-deepseek.md`.
-5. **Final report** — you adjudicate: findings confirmed by at least one verifier make the report; disputes go back to `main-auditor` for one more pass; then you write `audit-report/REPORT.md`, transcribe the adjudicated results into `audit-report/report-data.json` (schema: `references/report-data.md`), and build the interactive HTML report with `scripts/build_report.py` → `audit-report/REPORT.html`.
+4. **Verification** — launch `reviewer1` and `reviewer2` **in parallel**; each independently re-derives every finding and hunts for false negatives. Verdicts go to `audit-report/verdicts-reviewer1.md` and `audit-report/verdicts-reviewer2.md`.
+5. **Final report** — you adjudicate: findings confirmed by at least one reviewer make the report; disputes go back to `main-auditor` for one more pass; then you write `audit-report/REPORT.md`, transcribe the adjudicated results into `audit-report/report-data.json` (schema: `references/report-data.md`), and build the interactive HTML report with `scripts/build_report.py` → `audit-report/REPORT.html`.
 
 The audit mode decides what runs: in **static** mode, skip every phase that needs installs, builds, or execution of the audited software, and mark those checks *not evaluated (static mode)* in the report. See `references/modes.md`.
 

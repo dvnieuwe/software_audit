@@ -2,7 +2,7 @@
 
 A comprehensive **software audit skill for OpenCode**: an orchestrator skill that delegates
 specialized audit work to a fleet of subagents and cross-verifies every finding with two
-independent verifier models before anything reaches the user.
+independent reviewer models before anything reaches the user.
 
 ## How it runs
 
@@ -20,7 +20,7 @@ User: "Audit this project"
 │  1  explore + stats-collector ── recon + baseline numbers   │
 │  2  task agents ── evidence, candidate findings, scores     │
 │  3  main-auditor ── synthesis → findings register           │
-│  4  verifier-glm + verifier-deepseek ── independent         │
+│  4  reviewer1 + reviewer2 ── independent cross-review       │
 │     cross-verification (parallel, different model families) │
 │  5  orchestrator ── adjudication → REPORT.md + REPORT.html  │
 └─────────────────────────────────────────────────────────────┘
@@ -30,15 +30,15 @@ User: "Audit this project"
 
 | Role | Agent | Model | Effort |
 | ---- | ----- | ----- | ------ |
-| Main auditor | `main-auditor` | `anthropic/claude-fable-5-2#high` (Claude Fable 5.2) | high |
-| Verifier | `verifier-glm` | `openrouter/~z-ai/glm-latest#max` (GLM Latest) | max |
-| Verifier | `verifier-deepseek` | `openrouter/~deepseek/deepseek-pro-latest#max` (DeepSeek Pro Latest) | max |
+| Main auditor | `main-auditor` | `openrouter/~z-ai/glm-latest#high` (GLM Latest) | high |
+| Reviewer 1 | `reviewer1` | `openrouter/~deepseek/deepseek-pro-latest#high` (DeepSeek Pro Latest) | high |
+| Reviewer 2 | `reviewer2` | `openrouter/qwen/qwen3.8-flash#high` (Qwen3.8 Flash) | high |
 
 The startup question lets the user accept these defaults or name replacements. A custom
 answer is an explicit model request, resolved to exact IDs via the models tool — never guessed.
 
-The auditor and the verifiers are deliberately **different model families**: verification is
-a genuine second opinion, not an echo.
+The auditor and the reviewers are deliberately **different model families**: their cross-check
+is a genuine second opinion, not an echo.
 
 ## Audit modes
 
@@ -55,9 +55,9 @@ software_audit/
 ├── README.md                              ← you are here
 └── .opencode/
     ├── agents/                            ← the subagents
-    │   ├── main-auditor.md                Claude Fable 5.2 high — analysis & synthesis
-    │   ├── verifier-glm.md                GLM Latest max — adversarial verification
-    │   ├── verifier-deepseek.md           DeepSeek Pro Latest max — adversarial verification
+    │   ├── main-auditor.md                GLM Latest high — analysis & synthesis
+    │   ├── reviewer1.md                   DeepSeek Pro Latest high — adversarial review
+    │   ├── reviewer2.md                   Qwen3.8 Flash high — adversarial review
     │   ├── stats-collector.md             inherits session model — quantitative baseline
     │   └── dependency-auditor.md          inherits session model — tools & libraries + scores
     └── skills/
@@ -102,7 +102,7 @@ built from `report-data.json` by `scripts/build_report.py`).
 Built so far (step-by-step construction, in progress):
 
 - ✅ Orchestrator skill with the two startup questions (model lineup, audit mode)
-- ✅ Model-role agents: `main-auditor`, `verifier-glm`, `verifier-deepseek`
+- ✅ Model-role agents: `main-auditor`, `reviewer1`, `reviewer2`
 - ✅ Orchestration framework: phases, finding/verdict formats, report layout
 - ✅ Interactive HTML report — dashboard, severity/category charts, verification
   agreement, filterable findings explorer, audit timeline (`scripts/build_report.py`)

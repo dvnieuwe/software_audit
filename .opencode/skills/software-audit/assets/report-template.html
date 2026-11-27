@@ -275,7 +275,7 @@
       <div class="panel">
         <h3>Verification agreement</h3>
         <div id="agree"></div>
-        <p class="muted-note">Every finding in the report was re-derived independently by two verifier models. Tiles show how the verifiers' verdicts aligned on the kept findings.</p>
+        <p class="muted-note">Every finding in the report was re-derived independently by two reviewer models. Tiles show how the reviewers' verdicts aligned on the kept findings.</p>
       </div>
     </div>
   </section>
@@ -372,8 +372,8 @@ window.AUDIT_DATA = /*__AUDIT_DATA__*/null;
 
   var AGREE_COLOR = { confirmed: "#35d68f", adjusted: "#ffc857", contested: "#ff5c6b", insufficient: "#8b98b3", unverified: "#55aaff" };
   var AGREE_LABEL = {
-    confirmed: "Confirmed by all verifiers",
-    adjusted: "Adjusted by a verifier",
+    confirmed: "Confirmed by all reviewers",
+    adjusted: "Adjusted by a reviewer",
     contested: "Contested (disputed)",
     insufficient: "Insufficient evidence",
     unverified: "Unverified"
@@ -452,7 +452,7 @@ window.AUDIT_DATA = /*__AUDIT_DATA__*/null;
   $("tiles").innerHTML = [
     tile(kept.length, "Findings in report"),
     tile(critHigh, "Critical + high", "crit"),
-    tile(agreeCount.confirmed || 0, "Confirmed by verifiers", "good"),
+    tile(agreeCount.confirmed || 0, "Confirmed by reviewers", "good"),
     tile(contested, "Contested", contested ? "bad" : ""),
     tile(rejected, "Rejected in adjudication"),
     tile(fns.length, "False negatives found")
@@ -656,7 +656,7 @@ window.AUDIT_DATA = /*__AUDIT_DATA__*/null;
     var color = verdictColor(v.verdict);
     return '<div class="verdict-card"><div class="who">' +
       '<span class="chip" style="background:' + color + '22;border-color:' + color + ";color:" + color + '">' +
-      esc(v.verdict || "?") + "</span><span>" + esc(v.verifier || "verifier") +
+      esc(v.verdict || "?") + "</span><span>" + esc(v.reviewer || "reviewer") +
       '</span><span class="m">' + esc(v.model || "") + "</span></div>" +
       (v.severityCheck ? "<p><b>Severity:</b> " + fmt(v.severityCheck) + "</p>" : "") +
       (v.notes ? "<p>" + fmt(v.notes) + "</p>" : "") +
@@ -737,7 +737,7 @@ window.AUDIT_DATA = /*__AUDIT_DATA__*/null;
   renderList();
 
   /* ---- false negatives ---- */
-  $("fnHint").textContent = fns.length ? "— found by the verifiers" : "";
+  $("fnHint").textContent = fns.length ? "— found by the reviewers" : "";
   $("fnList").innerHTML = fns.length
     ? fns.map(function (fn) {
         return '<div class="panel" style="margin-bottom:10px">' +
@@ -745,13 +745,13 @@ window.AUDIT_DATA = /*__AUDIT_DATA__*/null;
           '<span class="chip sev" style="background:' + sevColor(fn.severity) + '22;color:' + sevColor(fn.severity) + ";border-color:" + sevColor(fn.severity) + '55">' + esc(fn.severity || "info") + "</span>" +
           '<span class="mono" style="color:var(--muted);font-size:12.5px">' + esc(fn.id || "FN") + "</span>" +
           "<b>" + esc(fn.title || "Untitled") + "</b>" +
-          '<span class="chip cat">' + esc(fn.source || "verifier") + "</span>" +
+          '<span class="chip cat">' + esc(fn.source || "reviewer") + "</span>" +
           "</div>" +
           '<pre class="evidence" style="margin-top:10px">' + esc(fn.evidence || "—") + "</pre>" +
           (fn.disposition ? '<p style="color:var(--muted);margin:10px 0 0"><b>Disposition:</b> ' + fmt(fn.disposition) + "</p>" : "") +
           "</div>";
       }).join("")
-    : '<div class="empty"><div class="big">🔍</div>No false negatives reported by the verifiers.</div>';
+    : '<div class="empty"><div class="big">🔍</div>No false negatives reported by the reviewers.</div>';
 
   /* ---- not evaluated ---- */
   $("neBody").innerHTML = notEvaluated.length
@@ -767,7 +767,7 @@ window.AUDIT_DATA = /*__AUDIT_DATA__*/null;
     : "Unknown mode.";
   var models = [];
   models.push("<li><b>Main auditor:</b> " + esc(meta.mainAuditor || "—") + "</li>");
-  (meta.verifiers || []).forEach(function (v) { models.push("<li><b>Verifier:</b> " + esc(v) + "</li>"); });
+  (meta.reviewers || []).forEach(function (v) { models.push("<li><b>Reviewer:</b> " + esc(v) + "</li>"); });
   models.push("<li><b>Mode:</b> " + esc(modeText) + "</li>");
   if (meta.userNotes) models.push("<li><b>User notes:</b> " + fmt(meta.userNotes) + "</li>");
   $("modelList").innerHTML = models.join("");

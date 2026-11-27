@@ -4,16 +4,16 @@
 
 | Role | Agent | Model ref | Display name | Effort |
 | ---- | ----- | --------- | ------------ | ------ |
-| Main auditor | `main-auditor` | `anthropic/claude-fable-5-2#high` | Claude Fable 5.2 | high |
-| Verifier 1 | `verifier-glm` | `openrouter/~z-ai/glm-latest#max` | GLM Latest | max |
-| Verifier 2 | `verifier-deepseek` | `openrouter/~deepseek/deepseek-pro-latest#max` | DeepSeek Pro Latest | max |
+| Main auditor | `main-auditor` | `openrouter/~z-ai/glm-latest#high` | GLM Latest | high |
+| Reviewer 1 | `reviewer1` | `openrouter/~deepseek/deepseek-pro-latest#high` | DeepSeek Pro Latest | high |
+| Reviewer 2 | `reviewer2` | `openrouter/qwen/qwen3.8-flash#high` | Qwen3.8 Flash | high |
 
-The main auditor runs on Anthropic's own `anthropic` provider; the two verifiers are reached through the `openrouter` provider. All three are chat models. "Effort" is the OpenCode model **variant**, written as the `#suffix` on the model ref (`…#high`, `…#max`).
+All three are chat models, reached through the `openrouter` provider in this environment. "Effort" is the OpenCode model **variant**, written as the `#suffix` on the model ref (`…#high`, `…#max`).
 
 ## Why this lineup
 
-- The **main auditor** does the deep, high-context analysis and synthesis: Claude Fable 5.2 at `high` effort — strong reasoning at a moderate cost point (`low`/`medium` undercut quality, `xhigh`/`max` cost roughly the same output tokens for little measured gain on audit workloads).
-- The **verifiers** are deliberately *different model families* from the auditor and from each other. Cross-checking findings on GLM Latest (`max`) and DeepSeek Pro Latest (`max`) catches both auditor blind spots and single-model failure modes. Do not "helpfully" downgrade them to cheaper variants — verification quality is the point of the two-model design.
+- The **main auditor** does the deep, high-context analysis and synthesis: GLM Latest at `high` effort.
+- The **reviewers** are deliberately *different model families* from the auditor and from each other: DeepSeek Pro Latest (`high`) and Qwen3.8 Flash (`high`). Cross-checking the audit's conclusions on two independent families catches both auditor blind spots and single-model failure modes. Do not "helpfully" swap models or efforts mid-audit — the lineup was confirmed by the user at startup.
 
 ## Overrides
 
@@ -25,4 +25,4 @@ The main auditor runs on Anthropic's own `anthropic` provider; the two verifiers
 ## Notes
 
 - Subagents use their configured model (the agent file default) unless the spawn explicitly overrides it. The session model never changes what a subagent runs on.
-- Verifiers must never run on the same model as the main auditor — that would collapse the independent second opinion into a echo.
+- Reviewers must never run on the same model as the main auditor — that would collapse the independent second opinion into an echo.

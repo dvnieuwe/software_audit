@@ -53,5 +53,5 @@ Static mode is enforced by **instruction, not by permissions**: the analysis age
 | Static task audits (security, deps, licenses, code quality) | run | run — evidence gets *more* precise where tooling needs deps installed (e.g. type-checking); do installs where needed |
 | Dynamic checks (build verification, test run, runtime probes) | skipped → *not evaluated (static mode)* | run |
 | Synthesis (`main-auditor`) | runs | runs |
-| Verification (`verifier-glm`, `verifier-deepseek`) | runs | runs — verifiers may reproduce findings empirically |
+| Verification (`reviewer1`, `reviewer2`) | runs | runs — reviewers may reproduce findings empirically |
 | Final report | flags every not-evaluated check | includes empirical results |

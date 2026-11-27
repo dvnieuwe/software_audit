@@ -75,7 +75,7 @@ Set a category only when actually verified (registry metadata, package LICENSE f
 
 ## scores.json — schema & formulas
 
-`scripts/score_dependencies.py` computes all of it deterministically. **Never recompute scores by hand** — if a score looks wrong, the data is wrong; fix `deps-data.json` and rerun. Verifiers re-derive scores by re-running the script on the same input.
+`scripts/score_dependencies.py` computes all of it deterministically. **Never recompute scores by hand** — if a score looks wrong, the data is wrong; fix `deps-data.json` and rerun. Reviewers re-derive scores by re-running the script on the same input.
 
 ```jsonc
 {
@@ -137,7 +137,7 @@ Phase 5 (orchestrator):
 
 ## Verification
 
-Verifiers re-derive by:
+Reviewers re-derive by:
 
 1. Re-running the script on `audit-report/deps-data.json` → identical scores (deterministic).
 2. Spot-checking the data: is the used version real (lockfile/install evidence)? is each advisory actually in range for that version? is each license category backed by metadata or a LICENSE file?

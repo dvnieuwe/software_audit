@@ -21,8 +21,8 @@ python3 scripts/build_report.py audit-report/report-data.json audit-report/REPOR
     "mode": "static | sandbox",
     "started": "ISO-8601 date",
     "completed": "ISO-8601 date",
-    "mainAuditor": "model ref, e.g. anthropic/claude-fable-5-2#high",
-    "verifiers": ["model ref", "..."],
+    "mainAuditor": "model ref, e.g. openrouter/~z-ai/glm-latest#high",
+    "reviewers": ["model ref", "..."],
     "userNotes": "string — optional"
   },
   "summary": {
@@ -43,8 +43,8 @@ python3 scripts/build_report.py audit-report/report-data.json audit-report/REPOR
       "modeNote": "optional — e.g. 'runtime behavior not evaluated (static mode)'",
       "verdicts": [
         {
-          "verifier": "verifier-glm",
-          "model": "openrouter/~z-ai/glm-latest#max",
+          "reviewer": "reviewer1",
+          "model": "openrouter/~deepseek/deepseek-pro-latest#high",
           "verdict": "confirmed | adjusted | disputed | insufficient-evidence",
           "severityCheck": "agree | 'should be <severity>, because …' — optional",
           "notes": "optional"
@@ -57,11 +57,11 @@ python3 scripts/build_report.py audit-report/report-data.json audit-report/REPOR
   "falseNegatives": [
     {
       "id": "FN-1",
-      "source": "verifier-glm | verifier-deepseek",
+      "source": "reviewer1 | reviewer2",
       "severity": "…",
       "title": "short title",
       "evidence": "…",
-      "disposition": "accepted as AUD-XX after verification by the other verifier | rejected, because …"
+      "disposition": "accepted as AUD-XX after verification by the other reviewer | rejected, because …"
     }
   ],
   "notEvaluated": [
@@ -100,7 +100,7 @@ Only `meta` and `findings` are required; every other section may be an empty arr
 ## Field rules
 
 - **findings** — every register finding from `REPORT.md`, *including rejected ones* (`adjudication: "rejected"`). The HTML separates them; the dashboard counts only kept findings (`confirmed` + `adjusted`).
-- **verdicts** — one entry per verifier, transcribed from `verdicts-glm.md` / `verdicts-deepseek.md`. Keep `verdict` and `severityCheck` verbatim; shorten `notes` only where necessary to stay readable.
+- **verdicts** — one entry per reviewer, transcribed from `verdicts-reviewer1.md` / `verdicts-reviewer2.md`. Keep `verdict` and `severityCheck` verbatim; shorten `notes` only where necessary to stay readable.
 - **adjudication** — `confirmed` (kept as-is), `adjusted` (kept, details changed after verification), or `rejected` (dropped after adjudication). `adjudicationNote` is required for `adjusted` and `rejected` — it is the audit's paper trail for disagreements.
 - **Text fields are plain text.** Backticks mark inline code; the template escapes everything — no HTML/Markdown in the data.
 - **falseNegatives** — only the FNs the final report documents, with their final disposition.
@@ -113,8 +113,8 @@ Only `meta` and `findings` are required; every other section may be an empty arr
 
 - **Summary** — stat tiles, the headline, fix-these-first list, severity donut, and the overall dependency-score badge when scores exist.
 - **Scores** — freshness / vulnerability / license cards with their detail lines, the overall score, and the searchable dependency table (used vs latest, freshness, advisories, license, concern flags). Skips itself with a note when `scores` is absent.
-- **Insights** — findings by category, verification-agreement breakdown across the two verifiers.
-- **Findings explorer** — search, filter (severity, category, adjudication), sort, expandable cards with impact, evidence, recommendation, the per-verifier verdict trail, and the adjudication note.
+- **Insights** — findings by category, verification-agreement breakdown across the two reviewers.
+- **Findings explorer** — search, filter (severity, category, adjudication), sort, expandable cards with impact, evidence, recommendation, the per-reviewer verdict trail, and the adjudication note.
 - **False negatives**, **Not evaluated**, **Models & mode**, and the **audit timeline**.
 
 Everything is inlined in one file: it opens offline, from `file://`, with no network access and no external assets.

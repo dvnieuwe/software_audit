@@ -1,7 +1,7 @@
 ---
-description: Main auditor — deep analysis, cross-cutting review, and synthesis of all audit findings (Anthropic Claude Fable 5.2, effort high)
+description: Main auditor — deep analysis, cross-cutting review, and synthesis of all audit findings (GLM Latest, effort high)
 mode: subagent
-model: anthropic/claude-fable-5-2#high
+model: openrouter/~z-ai/glm-latest#high
 permissions:
   - action: read
     resource: "*"

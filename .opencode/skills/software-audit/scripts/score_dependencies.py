@@ -16,7 +16,7 @@ Reads the dependency data gathered by the dependency-auditor agent
     vulnerability  exposure to known advisories affecting the used versions
     license        license hygiene — copyleft, unknown, and commercial flags
 
-Scoring is fully deterministic: same input, same scores. Verifiers re-derive
+Scoring is fully deterministic: same input, same scores. Reviewers re-derive
 by re-running this script on the same deps-data.json. Formulas are documented
 in references/deps.md — keep script and doc in sync.
 

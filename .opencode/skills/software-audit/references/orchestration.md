@@ -10,7 +10,7 @@ Phases, subagent registry, and the shared data formats. The orchestrator runs th
 | 1 | Recon & baseline statistics | built-in `explore` + `stats-collector`, in parallel | `audit-report/recon.md`, `audit-report/stats.json`, `audit-report/stats.md` |
 | 2 | Task audits | registered task subagents, in parallel where independent | `audit-report/evidence/<task>.md` |
 | 3 | Synthesis | `main-auditor` | `audit-report/findings-draft.md` |
-| 4 | Verification | `verifier-glm` + `verifier-deepseek`, in parallel | `audit-report/verdicts-glm.md`, `audit-report/verdicts-deepseek.md` |
+| 4 | Verification | `reviewer1` + `reviewer2`, in parallel | `audit-report/verdicts-reviewer1.md`, `audit-report/verdicts-reviewer2.md` |
 | 5 | Final report | orchestrator (adjudication) + `main-auditor` for disputes | `audit-report/REPORT.md`, `report-data.json`, `REPORT.html` |
 
 ### Phase 0 — Startup
@@ -34,13 +34,13 @@ The **dependency audit** (`dependency-auditor`) additionally writes machine-read
 `main-auditor` reads all evidence files, cross-cuts them (patterns that only appear across files), hunts false negatives, deduplicates, and writes `audit-report/findings-draft.md` — the single findings register in the standard format.
 
 ### Phase 4 — Verification
-`verifier-glm` and `verifier-deepseek` run **in parallel, independently of each other** (they must not see each other's verdicts). Each re-derives every finding in the register, challenges severity, and hunts false negatives. Output: verdicts files in the verdict format.
+`reviewer1` and `reviewer2` run **in parallel, independently of each other** (they must not see each other's verdicts). Each re-derives every finding in the register, challenges severity, and hunts false negatives. Output: `audit-report/verdicts-reviewer1.md` and `audit-report/verdicts-reviewer2.md`, in the verdict format.
 
 ### Phase 5 — Final report
 The orchestrator merges both verdict files:
 - **confirmed** (or adjusted with agreement) → into the report with its verdict trail
 - **disputed / insufficient-evidence** → back to `main-auditor` for one adjudication pass; drop or downgrade per the result
-- **false negatives from verifiers** → new findings, routed through one verification pass by the *other* verifier
+- **false negatives from the reviewers** → new findings, routed through one verification pass by the *other* reviewer
 
 Write `audit-report/REPORT.md` (layout below) and give the user the executive summary in chat.
 
@@ -54,9 +54,9 @@ Then build the interactive HTML report:
 
 | Agent | Model | Mode | Purpose | Status |
 | ----- | ----- | ---- | ------- | ------ |
-| `main-auditor` | `anthropic/claude-fable-5-2#high` | subagent | Deep analysis, cross-cutting, synthesis, adjudication support | defined |
-| `verifier-glm` | `openrouter/~z-ai/glm-latest#max` | subagent | Independent adversarial verification, false-negative hunt | defined |
-| `verifier-deepseek` | `openrouter/~deepseek/deepseek-pro-latest#max` | subagent | Independent adversarial verification, false-negative hunt | defined |
+| `main-auditor` | `openrouter/~z-ai/glm-latest#high` | subagent | Deep analysis, cross-cutting, synthesis, adjudication support | defined |
+| `reviewer1` | `openrouter/~deepseek/deepseek-pro-latest#high` | subagent | Independent adversarial review, false-negative hunt | defined |
+| `reviewer2` | `openrouter/qwen/qwen3.8-flash#high` | subagent | Independent adversarial review, false-negative hunt | defined |
 | `stats-collector` | inherits session model | subagent | Quantitative baseline: total size, LOC / doc / test lines, per language → `stats.json` + `stats.md` (phase 1) | defined |
 | `dependency-auditor` | inherits session model | subagent | Tools & libraries: used/latest versions, advisories, licenses → `deps-data.json` + `scores.json` (phase 2) | defined |
 | task agents (one per audit dimension) | — | subagent | Evidence gathering + candidate findings per dimension | *to be added step by step* |
@@ -83,7 +83,7 @@ IDs (`AUD-01`, `AUD-02`, …) are assigned by `main-auditor` in the register; ev
 
 ## Verdict format
 
-Each verifier writes one block per finding — no preamble commentary that another verifier could be biased by:
+Each reviewer writes one block per finding — no preamble commentary that the other reviewer could be biased by:
 
 ```markdown
 ### AUD-<nn> — <verdict>
@@ -117,8 +117,8 @@ audit-report/
 ├── deps-data.json          # dependency & tooling data (phase 2) — schema: references/deps.md
 ├── scores.json             # dependency scores (phase 2) — written by scripts/score_dependencies.py
 ├── findings-draft.md      # main auditor's findings register (phase 3)
-├── verdicts-glm.md        # verifier 1 (phase 4)
-├── verdicts-deepseek.md   # verifier 2 (phase 4)
+├── verdicts-reviewer1.md   # reviewer 1 (phase 4)
+├── verdicts-reviewer2.md   # reviewer 2 (phase 4)
 ├── REPORT.md              # final adjudicated report (phase 5)
 ├── report-data.json       # structured adjudicated results — feeds the HTML report
 └── REPORT.html            # interactive report — built by scripts/build_report.py
@@ -129,7 +129,7 @@ audit-report/
 1. **Executive summary** — overall risk, counts by severity, the three things to fix first
 2. **Scope & method** — target, mode, model lineup, baseline statistics (size, LOC / doc / test, top languages — from `stats.json`), what was and was not evaluated
 3. **Scores** — dependency scores from `scores.json` (freshness, vulnerability, license, overall), the per-dependency table (used / latest / advisories / license), and the license concerns
-4. **Findings** — full register with per-finding verdict trail (which verifier confirmed/adjusted)
+4. **Findings** — full register with per-finding verdict trail (which reviewer confirmed/adjusted)
 5. **Disagreements & adjudication** — how disputes were resolved
 6. **Not evaluated** — checks skipped due to mode or missing tooling
 7. **Raw evidence index** — pointers into `evidence/`
