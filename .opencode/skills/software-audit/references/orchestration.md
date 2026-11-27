@@ -30,6 +30,15 @@ reads `audit-context.md` + `recon.md` + `stats.json` — the quantitative baseli
 
 The **dependency audit** (`dependency-auditor`) additionally writes machine-readable `audit-report/deps-data.json` — every tool & library: used version, latest version, advisories, license — and runs `scripts/score_dependencies.py` → `audit-report/scores.json`, the audit's **freshness / vulnerability / license scores** (schemas & formulas: `references/deps.md`).
 
+The **quality audits** produce their own machine-readable data (schemas & formulas: `references/quality.md`):
+
+- `documentation-auditor` → `docs-data.json` — functional/technical doc ratings, documented-claim checks, completeness
+- `code-quality-auditor` → `quality-data.json` — runs `scripts/analyze_code.py` → `analysis.json` (duplication, long functions), craftsmanship rating, patterns
+- `test-coverage-auditor` → `tests-data.json` — coverage when tooling exists, critical gaps, test quality
+- `ai-readiness-auditor` → `ai-data.json` — AI/agent readiness checklist
+
+**After all task agents finish**, the orchestrator runs `python3 <skill-dir>/scripts/score_quality.py audit-report` → `audit-report/quality-scores.json` — the seven quality dimensions (documentation, doc-code-match, completeness, code-quality, patterns, test-coverage, ai-readiness). One run, single writer, after the data is complete.
+
 ### Phase 3 — Synthesis
 `main-auditor` reads all evidence files, cross-cuts them (patterns that only appear across files), hunts false negatives, deduplicates, and writes `audit-report/findings-draft.md` — the single findings register in the standard format.
 
@@ -46,7 +55,7 @@ Write `audit-report/REPORT.md` (layout below) and give the user the executive su
 
 Then build the interactive HTML report:
 
-1. Transcribe the adjudicated results — findings with their verdict trails, false negatives, not-evaluated checks, and the phase log — into `audit-report/report-data.json`, **plus `scores` and `dependencies` verbatim from `audit-report/scores.json`** (schema & rules: `references/report-data.md`, formulas: `references/deps.md`). Schema and field rules: `references/report-data.md`.
+1. Transcribe the adjudicated results — findings with their verdict trails, false negatives, not-evaluated checks, and the phase log — into `audit-report/report-data.json`, **plus the assembled scores and the dependency rows** (rules: `references/report-data.md`): `scores.dimensions` = union of `scores.json` (dependency) and `quality-scores.json` (quality), `scores.overall` = mean of all evaluated dimensions, `dependencies` = the enriched rows from `scores.json`.
 2. Build it: `python3 <skill-dir>/scripts/build_report.py audit-report/report-data.json audit-report/REPORT.html` (script path relative to this skill's directory; the template lives in this skill's `assets/`). The script needs only the Python 3 standard library, so it works in static mode too.
 3. Cross-check the HTML's headline numbers against `REPORT.md` — same totals, same severity counts — then point the user at `audit-report/REPORT.html` alongside the markdown report.
 
@@ -59,6 +68,10 @@ Then build the interactive HTML report:
 | `reviewer2` | `openrouter/qwen/qwen3.8-flash#high` | subagent | Independent adversarial review, false-negative hunt | defined |
 | `stats-collector` | inherits session model | subagent | Quantitative baseline: total size, LOC / doc / test lines, per language → `stats.json` + `stats.md` (phase 1) | defined |
 | `dependency-auditor` | inherits session model | subagent | Tools & libraries: used/latest versions, advisories, licenses → `deps-data.json` + `scores.json` (phase 2) | defined |
+| `documentation-auditor` | inherits session model | subagent | Docs: functional/technical quality, doc-code claim checks, completeness → `docs-data.json` (phase 2) | defined |
+| `code-quality-auditor` | inherits session model | subagent | Duplication, long functions, craftsmanship, patterns → `quality-data.json` (phase 2) | defined |
+| `test-coverage-auditor` | inherits session model | subagent | Coverage, critical gaps, test quality → `tests-data.json` (phase 2) | defined |
+| `ai-readiness-auditor` | inherits session model | subagent | AI/agent readiness checklist → `ai-data.json` (phase 2) | defined |
 | task agents (one per audit dimension) | — | subagent | Evidence gathering + candidate findings per dimension | *to be added step by step* |
 
 New task agents are added as `.opencode/agents/<name>.md` and registered here with their dimension, model, and permissions.
@@ -71,7 +84,7 @@ Every candidate finding, in evidence files and in `findings-draft.md`, uses exac
 ## AUD-<nn> — <short title>
 
 - **Severity**: critical | high | medium | low | info
-- **Category**: security | dependencies | code-quality | licensing | secrets | build | runtime | other
+- **Category**: security | dependencies | code-quality | documentation | tests | licensing | secrets | build | runtime | ai-readiness | other
 - **Confidence**: high | medium | low
 - **Evidence**: <path:line, lock-file entry, or captured command + output>
 - **Impact**: <what an attacker/breakage gains, concretely>
@@ -116,6 +129,12 @@ audit-report/
 ├── evidence/               # task agents' raw evidence + candidate findings (phase 2)
 ├── deps-data.json          # dependency & tooling data (phase 2) — schema: references/deps.md
 ├── scores.json             # dependency scores (phase 2) — written by scripts/score_dependencies.py
+├── analysis.json           # deterministic code metrics (phase 2) — written by scripts/analyze_code.py
+├── docs-data.json          # documentation data (phase 2) — schema: references/quality.md
+├── quality-data.json       # code quality & patterns data (phase 2) — schema: references/quality.md
+├── tests-data.json         # test coverage data (phase 2) — schema: references/quality.md
+├── ai-data.json            # AI-readiness data (phase 2) — schema: references/quality.md
+├── quality-scores.json     # the seven quality scores — written by scripts/score_quality.py
 ├── findings-draft.md      # main auditor's findings register (phase 3)
 ├── verdicts-reviewer1.md   # reviewer 1 (phase 4)
 ├── verdicts-reviewer2.md   # reviewer 2 (phase 4)
@@ -128,7 +147,7 @@ audit-report/
 
 1. **Executive summary** — overall risk, counts by severity, the three things to fix first
 2. **Scope & method** — target, mode, model lineup, baseline statistics (size, LOC / doc / test, top languages — from `stats.json`), what was and was not evaluated
-3. **Scores** — dependency scores from `scores.json` (freshness, vulnerability, license, overall), the per-dependency table (used / latest / advisories / license), and the license concerns
+3. **Scores** — all dimensions: freshness / vulnerability / license (dependencies) and documentation / doc-code match / completeness / code quality / patterns / test coverage / AI readiness (quality), plus the overall score, the per-dependency table, and the license concerns
 4. **Findings** — full register with per-finding verdict trail (which reviewer confirmed/adjusted)
 5. **Disagreements & adjudication** — how disputes were resolved
 6. **Not evaluated** — checks skipped due to mode or missing tooling

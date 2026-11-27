@@ -68,13 +68,20 @@ python3 scripts/build_report.py audit-report/report-data.json audit-report/REPOR
     { "check": "what was not evaluated", "reason": "static mode | missing tooling | …" }
   ],
   "scores": {
-    "schema-note": "copied verbatim from audit-report/scores.json (written by scripts/score_dependencies.py)",
+    "schema-note": "assembled in phase 5: dimensions = scores.json (dependency) ∪ quality-scores.json (quality); overall = mean of all evaluated dimensions",
     "dimensions": {
       "freshness":     { "score": 7.9, "label": "…", "detail": "…", "status_counts": { } },
       "vulnerability": { "score": 6.0, "label": "…", "detail": "…", "by_severity": { }, "affected": [ ] },
-      "license":       { "score": 8.5, "label": "…", "detail": "…", "by_category": { }, "concerns": [ ] }
+      "license":       { "score": 8.5, "label": "…", "detail": "…", "by_category": { }, "concerns": [ ] },
+      "documentation":  { "score": 7.0, "label": "…", "detail": "…" },
+      "doc-code-match": { "score": 8.6, "label": "…", "detail": "…" },
+      "completeness":   { "score": 8.5, "label": "…", "detail": "…" },
+      "code-quality":   { "score": 6.5, "label": "…", "detail": "…" },
+      "patterns":       { "score": 7.2, "label": "…", "detail": "…" },
+      "test-coverage":  { "score": 5.5, "label": "…", "detail": "…" },
+      "ai-readiness":   { "score": 4.0, "label": "…", "detail": "…" }
     },
-    "overall": { "score": 7.5, "label": "…", "detail": "mean of …" }
+    "overall": { "score": 7.1, "label": "…", "detail": "mean of 10 evaluated dimensions" }
   },
   "dependencies": [
     {
@@ -105,14 +112,14 @@ Only `meta` and `findings` are required; every other section may be an empty arr
 - **Text fields are plain text.** Backticks mark inline code; the template escapes everything — no HTML/Markdown in the data.
 - **falseNegatives** — only the FNs the final report documents, with their final disposition.
 - **notEvaluated** — every check skipped because of the mode (`reason: "static mode"`) or missing tooling; feeds the "Not evaluated" table.
-- **scores** — verbatim `dimensions` + `overall` from `audit-report/scores.json` (produced by `scripts/score_dependencies.py`, formulas in `references/deps.md`). **Never recompute or adjust scores in this file** — a mismatch means data was faked, and the HTML shows them from here. Both sections may be omitted when the dependency audit did not run; then the HTML renders a "no scores" note instead.
+- **scores** — assembled by the orchestrator in phase 5: `dimensions` = union of `audit-report/scores.json` (dependency: freshness / vulnerability / license — from `scripts/score_dependencies.py`, formulas in `references/deps.md`) and `audit-report/quality-scores.json` (quality: documentation / doc-code-match / completeness / code-quality / patterns / test-coverage / ai-readiness — from `scripts/score_quality.py`, formulas in `references/quality.md`); `overall` = mean of **all** evaluated dimension scores, rounded to 1 decimal, labeled with the shared thresholds (≥ 8.5 good, ≥ 7 ok, ≥ 5 attention, < 5 poor, else `not evaluated`). Per-dimension values are copied **verbatim** — never recompute or adjust them; a mismatch means data was faked, and the HTML shows them from here. The section may be omitted when no scoring ran; then the HTML renders a "no scores" note instead.
 - **dependencies** — the enriched per-dependency rows from `scores.json` (`name`, `ecosystem`, `type`, `direct`, `used`, `resolution`, `latest`, `freshness.status/points`, `vulnerabilities`, `license`, `concern`). Copy them verbatim — the Scores section's dependency table renders from here. Schemas, lookup rules, and formulas: `references/deps.md`.
 - **auditLog** — one entry per phase as it actually ran (`agent` + `model` used); feeds the timeline.
 
 ## What the HTML report shows
 
-- **Summary** — stat tiles, the headline, fix-these-first list, severity donut, and the overall dependency-score badge when scores exist.
-- **Scores** — freshness / vulnerability / license cards with their detail lines, the overall score, and the searchable dependency table (used vs latest, freshness, advisories, license, concern flags). Skips itself with a note when `scores` is absent.
+- **Summary** — stat tiles, the headline, fix-these-first list, severity donut, and the overall-score badge when scores exist.
+- **Scores** — one card per dimension (dependency + quality) with its detail line, the overall score, and the searchable dependency table (used vs latest, freshness, advisories, license, concern flags). Skips itself with a note when `scores` is absent.
 - **Insights** — findings by category, verification-agreement breakdown across the two reviewers.
 - **Findings explorer** — search, filter (severity, category, adjudication), sort, expandable cards with impact, evidence, recommendation, the per-reviewer verdict trail, and the adjudication note.
 - **False negatives**, **Not evaluated**, **Models & mode**, and the **audit timeline**.

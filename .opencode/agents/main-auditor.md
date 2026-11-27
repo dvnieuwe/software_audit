@@ -63,7 +63,7 @@ Every finding you write uses exactly this shape:
 ## AUD-<nn> — <short title>
 
 - **Severity**: critical | high | medium | low | info
-- **Category**: security | dependencies | code-quality | licensing | secrets | build | runtime | other
+- **Category**: security | dependencies | code-quality | documentation | tests | licensing | secrets | build | runtime | ai-readiness | other
 - **Confidence**: high | medium | low
 - **Evidence**: <path:line, lock-file entry, or captured command + output>
 - **Impact**: <what an attacker/breakage gains, concretely>

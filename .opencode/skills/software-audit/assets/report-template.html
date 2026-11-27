@@ -431,7 +431,7 @@ window.AUDIT_DATA = /*__AUDIT_DATA__*/null;
   badges.push('<span class="badge">' + kept.length + " findings</span>");
   if (data.scores && data.scores.overall && data.scores.overall.score != null) {
     badges.push('<span class="badge" style="color:' + (LABEL_COLOR[data.scores.overall.label] || "#8b98b3") +
-      '">Dependency score ' + data.scores.overall.score + " / 10 · " + esc(data.scores.overall.label || "") + "</span>");
+      '">Overall score ' + data.scores.overall.score + " / 10 · " + esc(data.scores.overall.label || "") + "</span>");
   }
   $("heroBadges").innerHTML = badges.join("");
 
@@ -509,7 +509,9 @@ window.AUDIT_DATA = /*__AUDIT_DATA__*/null;
     scoresWrap.innerHTML = '<div class="panel muted-note" style="margin:0">No scores — the dependency &amp; tooling scoring was not part of this audit.</div>';
   } else {
     var dims = scores.dimensions || {};
-    var DIM_TITLE = { freshness: "Freshness — tools & libraries", vulnerability: "Vulnerability exposure", license: "License hygiene" };
+    var DIM_TITLE = { freshness: "Freshness — tools & libraries", vulnerability: "Vulnerability exposure", license: "License hygiene",
+      documentation: "Documentation quality", "doc-code-match": "Docs ↔ code match", completeness: "Completeness — implemented vs described",
+      "code-quality": "Code quality", patterns: "Design & patterns", "test-coverage": "Test coverage", "ai-readiness": "AI readiness" };
     function scoreCard(title, d) {
       var color = d && d.score != null ? (LABEL_COLOR[d.label] || "#8b98b3") : "#8b98b3";
       var num = d && d.score != null ? d.score : "—";

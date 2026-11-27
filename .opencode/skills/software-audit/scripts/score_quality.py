@@ -1,0 +1,375 @@
+#!/usr/bin/env python3
+"""Score the quality audit: documentation, doc-code match, completeness,
+code quality, patterns, test coverage, and AI readiness.
+
+Usage:
+    python3 score_quality.py [AUDIT_DIR]
+
+Defaults:
+    AUDIT_DIR     audit-report
+
+Reads (each optional — a missing file scores its dimensions *not evaluated*):
+    <dir>/stats.json        quantitative baseline (doc-to-code, test-to-code)
+    <dir>/docs-data.json    documentation agent data
+    <dir>/quality-data.json code-quality agent data (incl. analyze_code.py metrics)
+    <dir>/tests-data.json   test-coverage agent data
+    <dir>/ai-data.json      AI-readiness agent data
+
+Writes:
+    <dir>/quality-scores.json — seven dimensions, 0-10 (10 = best), plus an
+    overall score. Same labels as the dependency scores: good (>= 8.5),
+    ok (>= 7), attention (>= 5), poor (< 5), not evaluated.
+
+All formulas are documented in references/quality.md — keep script and doc in
+sync. Deterministic: same inputs, same scores; reviewers re-derive by
+re-running. Python 3 standard library only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+SCHEMA_OUT = "software-audit/quality-scores@1"
+NOT_EVALUATED = "not evaluated"
+LABELS: list[tuple[float, str]] = [(8.5, "good"), (7.0, "ok"), (5.0, "attention"), (0.0, "poor")]
+
+PENALTY_ANTI = {"major": 2.0, "moderate": 1.0, "minor": 0.4}
+PENALTY_MISSING = {"major": 1.0, "moderate": 0.5, "minor": 0.2}
+
+
+def fail(msg: str) -> None:
+    print(f"score_quality: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def load_json(path: Path):
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        fail(f"{path} is not valid JSON: {e}")
+
+
+def dig(d, *keys):
+    for k in keys:
+        if not isinstance(d, dict):
+            return None
+        d = d.get(k)
+    return d
+
+
+def num(x):
+    return x if isinstance(x, (int, float)) and not isinstance(x, bool) else None
+
+
+def label_for(score):
+    if score is None:
+        return NOT_EVALUATED
+    for threshold, name in LABELS:
+        if score >= threshold:
+            return name
+    return "poor"
+
+
+def round1(x):
+    return None if x is None else round(x, 1)
+
+
+def weighted(parts):
+    """[(weight, value)] — None values drop out and the rest reweight."""
+    vals = [(w, v) for w, v in parts if v is not None]
+    if not vals:
+        return None
+    return sum(w * v for w, v in vals) / sum(w for w, v in vals)
+
+
+def not_eval(detail: str) -> dict:
+    return {"score": None, "label": NOT_EVALUATED, "detail": detail}
+
+
+def names_of(items, limit=3):
+    out = []
+    for it in items:
+        if isinstance(it, dict) and it.get("name"):
+            out.append(str(it["name"]))
+    return ", ".join(out[:limit])
+
+
+# --- point tables -------------------------------------------------------------
+
+def doc_ratio_points(r):
+    if r is None:
+        return None
+    if r >= 0.25:
+        return 10.0
+    if r >= 0.10:
+        return 7.0
+    if r >= 0.03:
+        return 4.0
+    if r > 0:
+        return 2.0
+    return 0.0
+
+
+def test_ratio_points(r):
+    if r is None:
+        return None
+    if r >= 0.5:
+        return 8.0
+    if r >= 0.25:
+        return 6.0
+    if r >= 0.10:
+        return 4.0
+    if r > 0:
+        return 2.0
+    return 0.0
+
+
+def fn_points(ratio):
+    if ratio is None:
+        return None
+    if ratio <= 0:
+        return 10.0
+    if ratio <= 0.05:
+        return 8.0
+    if ratio <= 0.15:
+        return 6.0
+    if ratio <= 0.30:
+        return 4.0
+    return 2.0
+
+
+def dup_points(ratio):
+    if ratio is None:
+        return None
+    if ratio <= 0.01:
+        return 10.0
+    if ratio <= 0.03:
+        return 8.0
+    if ratio <= 0.07:
+        return 6.0
+    if ratio <= 0.12:
+        return 4.0
+    return 2.0
+
+
+# --- dimensions ----------------------------------------------------------------
+
+def dim_documentation(docs, stats) -> dict:
+    if not isinstance(docs, dict):
+        return not_eval("no documentation data (documentation-auditor did not run)")
+    functional = num(dig(docs, "functional", "rating"))
+    technical = num(dig(docs, "technical", "rating"))
+    if functional is None and technical is None:
+        return not_eval("no documentation ratings in docs-data.json")
+    r = num(dig(stats, "ratios", "doc_to_code"))
+    rp = doc_ratio_points(r)
+    score = weighted([(0.5, rp), (0.25, functional), (0.25, technical)])
+    parts = []
+    if r is not None:
+        parts.append(f"doc-to-code {round(r, 3)} → {rp:g} pts")
+    if functional is not None:
+        parts.append(f"functional docs {functional:g}/10")
+    if technical is not None:
+        parts.append(f"technical docs {technical:g}/10")
+    return {"score": round1(score), "label": label_for(score), "detail": " · ".join(parts)}
+
+
+def dim_doc_code_match(docs) -> dict:
+    checked = num(dig(docs, "claims", "checked"))
+    matching = num(dig(docs, "claims", "matching"))
+    mismatches = dig(docs, "claims", "mismatches")
+    if checked is None or checked < 3 or matching is None:
+        return not_eval("fewer than 3 documented claims checked")
+    pct = round(100 * matching / checked)
+    detail = f"{int(matching)} of {int(checked)} documented claims match the code ({pct}%)"
+    if isinstance(mismatches, list) and mismatches:
+        n = len(mismatches)
+        detail += f" · {n} mismatch" + ("" if n == 1 else "s")
+    score = 10.0 * matching / checked
+    return {"score": round1(score), "label": label_for(score), "detail": detail}
+
+
+def dim_completeness(docs) -> dict:
+    described = num(dig(docs, "completeness", "described"))
+    implemented = num(dig(docs, "completeness", "implemented"))
+    undoc = dig(docs, "completeness", "undocumentedImplemented")
+    if described is None or described < 1 or implemented is None:
+        return not_eval("no described-capabilities data")
+    pct = round(100 * implemented / described)
+    detail = f"{int(implemented)} of {int(described)} described capabilities implemented ({pct}%)"
+    if isinstance(undoc, list) and undoc:
+        n = len(undoc)
+        detail += (f" · {n} major implemented feature" + ("" if n == 1 else "s")
+                   + " undocumented")
+    score = 10.0 * implemented / described
+    return {"score": round1(score), "label": label_for(score), "detail": detail}
+
+
+def dim_code_quality(quality) -> dict:
+    fns = dig(quality, "functions") or {}
+    dup = dig(quality, "duplication") or {}
+    fn_total = num(fns.get("total"))
+    fn_long = num(fns.get("long"))
+    ratio_fn = (fn_long / fn_total) if (fn_total and fn_long is not None) else None
+    fp = fn_points(ratio_fn)
+    dup_lines = num(dup.get("linesInvolved"))
+    code_lines = num(dup.get("codeLines"))
+    ratio_dup = (dup_lines / code_lines) if (code_lines and dup_lines is not None) else None
+    dp = dup_points(ratio_dup)
+    rating = num(dig(quality, "qualityRating"))
+    score = weighted([(0.25, fp), (0.25, dp), (0.5, rating)])
+    if score is None:
+        return not_eval("no code-quality data")
+    parts = []
+    if ratio_dup is not None:
+        parts.append(f"duplication {100 * ratio_dup:.1f}% of code lines")
+    if ratio_fn is not None:
+        parts.append(f"{int(fn_long)} of {int(fn_total)} functions over "
+                     f"{dig(quality, 'functions', 'threshold') or 50} lines")
+    if rating is not None:
+        parts.append(f"craftsmanship {rating:g}/10")
+    return {"score": round1(score), "label": label_for(score), "detail": " · ".join(parts)}
+
+
+def dim_patterns(quality) -> dict:
+    p = dig(quality, "patterns") or {}
+    if not p.get("assessed"):
+        return not_eval("patterns not assessed")
+    used = p.get("used") or []
+    anti = p.get("anti") or []
+    missing = p.get("missing") or []
+    deduction = 0.0
+    for a in anti:
+        sev = str((a or {}).get("severity", "minor")).lower()
+        deduction += PENALTY_ANTI.get(sev, 0.4)
+    for m in missing:
+        sev = str((m or {}).get("severity", "minor")).lower()
+        deduction += PENALTY_MISSING.get(sev, 0.2)
+    score = max(0.0, 10.0 - deduction)
+    detail = (f"{len(used)} patterns used appropriately · {len(anti)} anti-patterns"
+              + (f" ({names_of(anti)})" if anti else "")
+              + f" · {len(missing)} missing"
+              + (f" ({names_of(missing)})" if missing else ""))
+    return {"score": round1(score), "label": label_for(score), "detail": detail}
+
+
+def dim_test_coverage(tests, stats) -> dict:
+    if not isinstance(tests, dict):
+        return not_eval("no test data (test-coverage-auditor did not run)")
+    cov = dig(tests, "coverage") or {}
+    pct = num(cov.get("pct"))
+    gaps = tests.get("criticalGaps") if isinstance(tests, dict) else None
+    gaps = gaps if isinstance(gaps, list) else []
+    if pct is not None:
+        penalty = min(2.0, 0.5 * len(gaps))
+        score = max(0.0, pct / 10.0 - penalty)
+        detail = (f"line coverage {pct:g}% ({cov.get('tool') or 'coverage tool'}) · "
+                  f"{len(gaps)} critical gaps (−{penalty:g})")
+        return {"score": round1(score), "label": label_for(score), "detail": detail}
+    ratio = num(dig(stats, "ratios", "test_to_code"))
+    rp = test_ratio_points(ratio)
+    if rp is None:
+        return not_eval("no coverage tool run and no test-to-code baseline")
+    rating = num(dig(tests, "testQualityRating"))
+    score = weighted([(0.6, rp), (0.4, rating)])
+    if score is None:
+        score = rp
+    parts = [f"approx via test-to-code {round(ratio, 3)} (no coverage run)"]
+    if rating is not None:
+        parts.append(f"test quality {rating:g}/10")
+    parts.append(f"{len(gaps)} critical gaps")
+    return {"score": round1(score), "label": label_for(score), "detail": " · ".join(parts)}
+
+
+def dim_ai_readiness(ai) -> dict:
+    core = (ai or {}).get("core") if isinstance(ai, dict) else None
+    nice = (ai or {}).get("nice") if isinstance(ai, dict) else None
+    core = core if isinstance(core, list) else []
+    nice = nice if isinstance(nice, list) else []
+
+    def present_ratio(items):
+        if not items:
+            return None
+        return sum(1 for i in items if (i or {}).get("present")) / len(items)
+
+    cr = present_ratio(core)
+    nr = present_ratio(nice)
+    score = weighted([(7.0, 10.0 * cr if cr is not None else None),
+                      (3.0, 10.0 * nr if nr is not None else None)])
+    if score is None:
+        return not_eval("no AI-readiness checklist data")
+    parts = []
+    if cr is not None:
+        parts.append(f"{round(cr * len(core))} of {len(core)} core signals")
+    if nr is not None:
+        parts.append(f"{round(nr * len(nice))} of {len(nice)} nice-to-haves")
+    return {"score": round1(score), "label": label_for(score), "detail": " · ".join(parts)}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument("audit_dir", nargs="?", default="audit-report",
+                    help="directory holding the audit data files (default: audit-report)")
+    args = ap.parse_args()
+
+    audit_dir = Path(args.audit_dir)
+    if not audit_dir.is_dir():
+        fail(f"audit directory not found: {audit_dir}")
+
+    stats = load_json(audit_dir / "stats.json") or {}
+    docs = load_json(audit_dir / "docs-data.json")
+    quality = load_json(audit_dir / "quality-data.json")
+    tests = load_json(audit_dir / "tests-data.json")
+    ai = load_json(audit_dir / "ai-data.json")
+
+    notes: list[str] = []
+    for name, obj in (("docs-data.json", docs), ("quality-data.json", quality),
+                      ("tests-data.json", tests), ("ai-data.json", ai)):
+        if obj is None:
+            notes.append(f"{name} missing — its dimensions are not evaluated")
+
+    dims = {
+        "documentation": dim_documentation(docs, stats),
+        "doc-code-match": dim_doc_code_match(docs),
+        "completeness": dim_completeness(docs),
+        "code-quality": dim_code_quality(quality),
+        "patterns": dim_patterns(quality),
+        "test-coverage": dim_test_coverage(tests, stats),
+        "ai-readiness": dim_ai_readiness(ai),
+    }
+
+    evaluated = [d["score"] for d in dims.values() if d["score"] is not None]
+    overall = round1(sum(evaluated) / len(evaluated)) if evaluated else None
+
+    out = {
+        "schema": SCHEMA_OUT,
+        "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "source": str(audit_dir),
+        "dimensions": dims,
+        "overall": {
+            "score": overall,
+            "label": label_for(overall),
+            "detail": (f"mean of {len(evaluated)} evaluated quality dimensions"
+                       if evaluated else "no quality dimension was evaluated"),
+        },
+        "notes": notes,
+    }
+
+    out_path = audit_dir / "quality-scores.json"
+    out_path.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"wrote {out_path}")
+    for k, v in dims.items():
+        print(f"  {k:15} {str(v['score']):>4}  {v['label']:13} {v['detail']}")
+    print(f"  {'overall':15} {str(out['overall']['score']):>4}  {out['overall']['label']}")
+
+
+if __name__ == "__main__":
+    main()

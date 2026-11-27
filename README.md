@@ -59,7 +59,11 @@ software_audit/
     │   ├── reviewer1.md                   DeepSeek Pro Latest high — adversarial review
     │   ├── reviewer2.md                   Qwen3.8 Flash high — adversarial review
     │   ├── stats-collector.md             inherits session model — quantitative baseline
-    │   └── dependency-auditor.md          inherits session model — tools & libraries + scores
+    │   ├── dependency-auditor.md          inherits session model — tools & libraries + scores
+    │   ├── documentation-auditor.md      inherits session model — docs, doc-code match, completeness
+    │   ├── code-quality-auditor.md        inherits session model — duplication, functions, patterns
+    │   ├── test-coverage-auditor.md      inherits session model — coverage & critical gaps
+    │   └── ai-readiness-auditor.md       inherits session model — AI/agent readiness
     └── skills/
         └── software-audit/
             ├── SKILL.md                   ← the orchestrator skill (entry point)
@@ -69,11 +73,14 @@ software_audit/
             │   ├── orchestration.md       phases, registry, finding/verdict formats, report layout
             │   ├── report-data.md         JSON schema for the interactive report data
             │   ├── stats.md               JSON schema + definitions for the quantitative baseline
-            │   └── deps.md                deps-data/scores schemas, license categories, scoring formulas
+            │   ├── deps.md                deps-data/scores schemas, license categories, scoring formulas
+            │   └── quality.md             docs/quality/tests/ai schemas, checklists, scoring formulas
             ├── scripts/
             │   ├── build_report.py        builds REPORT.html from report-data.json (stdlib only)
             │   ├── collect_stats.py       collects the baseline: size, LOC/doc/test, per language
-            │   └── score_dependencies.py  scores the dependency data: freshness, vulnerability, license
+            │   ├── score_dependencies.py  scores the dependency data: freshness, vulnerability, license
+            │   ├── analyze_code.py        measures duplication, long functions, long files
+            │   └── score_quality.py       scores docs/completeness/quality/patterns/tests/AI readiness
             └── assets/
                 └── report-template.html   self-contained interactive report template
 ```
@@ -112,6 +119,11 @@ Built so far (step-by-step construction, in progress):
   installed), latest, advisories, licenses → `deps-data.json`, scored by
   `scripts/score_dependencies.py` → **freshness / vulnerability / license scores** → `scores.json`,
   rendered as the Scores section + dependency table in the HTML report
+- ✅ Quality audits — four agents (`documentation-auditor`, `code-quality-auditor`,
+  `test-coverage-auditor`, `ai-readiness-auditor`) + `scripts/analyze_code.py` and
+  `scripts/score_quality.py` → **documentation / doc-code-match / completeness /
+  code-quality / patterns / test-coverage / ai-readiness scores** → `quality-scores.json`,
+  merged with the dependency scores into the report's overall score
 - ⏳ **Task subagents** (one per audit dimension — security, dependencies, licensing, …)
   are added next, step by step (`stats-collector` was the first; scoring rules anchor
   against its baseline)
