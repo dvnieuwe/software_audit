@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Score the quality audit: documentation, doc-code match, completeness,
-code quality, patterns, test coverage, AI readiness, and build & run
-instructions.
+code quality, patterns, test coverage, AI readiness, build & run
+instructions, and CI/CD automation.
 
 Usage:
     python3 score_quality.py [AUDIT_DIR]
@@ -16,9 +16,11 @@ Reads (each optional — a missing file scores its dimensions *not evaluated*):
     <dir>/tests-data.json   test-coverage agent data
     <dir>/ai-data.json      AI-readiness agent data
     <dir>/build-data.json   sandbox build & run data (build-run-auditor; sandbox mode only)
+    <dir>/cicd-data.json    CI/CD & deployment automation data (cicd-auditor)
+    <dir>/security-data.json security posture data (security-auditor)
 
 Writes:
-    <dir>/quality-scores.json — eight dimensions, 0-10 (10 = best), plus an
+    <dir>/quality-scores.json — ten dimensions, 0-10 (10 = best), plus an
     overall score. Same labels as the dependency scores: good (>= 8.5),
     ok (>= 7), attention (>= 5), poor (< 5), not evaluated.
 
@@ -50,6 +52,14 @@ BUILD_PENALTY = {
     "extra-install": 1.0,          # undocumented package needed
     "invented-step": 1.0,          # undocumented workaround figured out
     "ambiguity": 0.4,              # unclear instruction, had to interpret
+}
+
+# security posture deductions (security-auditor)
+SEC_PENALTY = {
+    "critical": 3.0,   # exploitable secret / auth bypass found
+    "high": 1.5,      # injection surface, weak crypto in use
+    "medium": 0.7,    # risky config, missing hardening
+    "low": 0.3,       # defense-in-depth gap
 }
 
 
@@ -324,6 +334,16 @@ def dim_ai_readiness(ai) -> dict:
     return {"score": round1(score), "label": label_for(score), "detail": " · ".join(parts)}
 
 
+CICD_SECTIONS = [
+    # (key, weight, label) — applicable sections only; weights kept for reference
+    ("ci", 0.35, "CI"),
+    ("cd", 0.20, "CD"),
+    ("iac", 0.20, "IaC"),
+    ("container", 0.10, "container"),
+    ("release", 0.15, "release"),
+]
+
+
 def dim_build_instructions(build) -> dict:
     """Sandbox only: how good are the repo's own build & run instructions."""
     if not isinstance(build, dict):
@@ -357,6 +377,75 @@ def dim_build_instructions(build) -> dict:
     return {"score": round1(score), "label": label_for(score), "detail": " · ".join(parts)}
 
 
+def dim_cicd(cicd) -> dict:
+    """CI/CD & deployment automation: mean rating over the applicable sections."""
+    if not isinstance(cicd, dict):
+        return not_eval("no CI/CD data (cicd-auditor did not run)")
+    ratings = []
+    labels = []
+    skipped = []
+    for key, _w, label in CICD_SECTIONS:
+        sec = cicd.get(key)
+        if not isinstance(sec, dict) or sec.get("applicable") is False:
+            skipped.append(label)
+            continue
+        r = num(sec.get("rating"))
+        present = bool(sec.get("present"))
+        if r is not None:
+            ratings.append(max(0.0, min(10.0, r)))
+            labels.append(f"{label} {r:g}/10" + ("" if present else " (absent)"))
+    if not ratings:
+        return not_eval("no applicable CI/CD sections rated")
+    score = sum(ratings) / len(ratings)
+    auto = (cicd.get("automation") or {}) if isinstance(cicd.get("automation"), dict) else {}
+    deploy = str(auto.get("deployAutomated")).lower()
+    parts = [" · ".join(labels)]
+    if skipped:
+        parts.append("not applicable: " + ", ".join(skipped))
+    if deploy == "false":
+        parts.append("deployment NOT automated")
+    elif deploy == "true":
+        parts.append("deployment automated")
+    issues = cicd.get("issues") if isinstance(cicd.get("issues"), list) else []
+    if issues:
+        parts.append(f"{len(issues)} pipeline issue" + ("" if len(issues) == 1 else "s"))
+    return {"score": round1(score), "label": label_for(score), "detail": " · ".join(parts)}
+
+
+def dim_security(security) -> dict:
+    """Security posture: posture rating blended with issue deductions."""
+    if not isinstance(security, dict):
+        return not_eval("no security data (security-auditor did not run)")
+    posture = num(security.get("postureRating"))
+    issues = security.get("issues") if isinstance(security.get("issues"), list) else []
+    penalty = 0.0
+    for i in issues:
+        sev = str((i or {}).get("severity", "low")).lower()
+        penalty += SEC_PENALTY.get(sev, 0.3)
+    issue_score = max(2.0, 10.0 - min(penalty, 8.0)) if issues else 10.0
+    score = weighted([(0.5, posture), (0.5, issue_score)])
+    if score is None:
+        return not_eval("no security posture data")
+    parts = []
+    if posture is not None:
+        parts.append(f"posture {posture:g}/10")
+    if issues:
+        counts: dict[str, int] = {}
+        for i in issues:
+            sev = str((i or {}).get("severity", "low")).lower()
+            counts[sev] = counts.get(sev, 0) + 1
+        parts.append(f"{len(issues)} issue" + ("" if len(issues) == 1 else "s") + " ("
+                     + ", ".join(f"{v} {k}" for k, v in sorted(counts.items())) + ")")
+    else:
+        parts.append("no issues recorded")
+    areas = security.get("areas") if isinstance(security.get("areas"), list) else []
+    unchecked = [a.get("area") for a in areas
+                 if isinstance(a, dict) and a.get("checked") is False and a.get("area")]
+    if unchecked:
+        parts.append(f"unchecked: {', '.join(str(u) for u in unchecked)}")
+    return {"score": round1(score), "label": label_for(score), "detail": " · ".join(parts)}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -375,11 +464,14 @@ def main() -> None:
     tests = load_json(audit_dir / "tests-data.json")
     ai = load_json(audit_dir / "ai-data.json")
     build = load_json(audit_dir / "build-data.json")
+    cicd = load_json(audit_dir / "cicd-data.json")
+    security = load_json(audit_dir / "security-data.json")
 
     notes: list[str] = []
     for name, obj in (("docs-data.json", docs), ("quality-data.json", quality),
                       ("tests-data.json", tests), ("ai-data.json", ai),
-                      ("build-data.json", build)):
+                      ("build-data.json", build), ("cicd-data.json", cicd),
+                      ("security-data.json", security)):
         if obj is None:
             notes.append(f"{name} missing — its dimensions are not evaluated")
 
@@ -392,6 +484,8 @@ def main() -> None:
         "test-coverage": dim_test_coverage(tests, stats),
         "ai-readiness": dim_ai_readiness(ai),
         "build-instructions": dim_build_instructions(build),
+        "ci-cd": dim_cicd(cicd),
+        "security": dim_security(security),
     }
 
     evaluated = [d["score"] for d in dims.values() if d["score"] is not None]

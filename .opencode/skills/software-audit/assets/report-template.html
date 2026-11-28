@@ -512,7 +512,7 @@ window.AUDIT_DATA = /*__AUDIT_DATA__*/null;
     var DIM_TITLE = { freshness: "Freshness — tools & libraries", vulnerability: "Vulnerability exposure", license: "License hygiene",
       documentation: "Documentation quality", "doc-code-match": "Docs ↔ code match", completeness: "Completeness — implemented vs described",
       "code-quality": "Code quality", patterns: "Design & patterns", "test-coverage": "Test coverage", "ai-readiness": "AI readiness",
-      "build-instructions": "Build & run instructions" };
+      "build-instructions": "Build & run instructions", "ci-cd": "CI/CD & deployment automation", security: "Security posture" };
     function scoreCard(title, d) {
       var color = d && d.score != null ? (LABEL_COLOR[d.label] || "#8b98b3") : "#8b98b3";
       var num = d && d.score != null ? d.score : "—";

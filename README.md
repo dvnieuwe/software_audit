@@ -65,7 +65,9 @@ software_audit/
     │   ├── test-coverage-auditor.md       inherits session model — coverage & critical gaps
     │   ├── ai-readiness-auditor.md        inherits session model — AI/agent readiness
     │   ├── build-run-auditor.md           inherits session model — sandbox build & run + deviations
-    │   └── crash-hunter.md                inherits session model — crash hunting + probe-worker fan-out
+    │   ├── crash-hunter.md                inherits session model — crash hunting + probe-worker fan-out
+    │   ├── cicd-auditor.md                inherits session model — CI/CD, CD, IaC, container, release
+    │   └── security-auditor.md            inherits session model — secrets, auth, injection, crypto, config
     └── skills/
         └── software-audit/
             ├── SKILL.md                   ← the orchestrator skill (entry point)
@@ -134,7 +136,15 @@ Built so far (step-by-step construction, in progress):
 - ✅ Crash & severe-bug hunting — `crash-hunter` agent (`references/crash-hunting.md`):
   static crash-path analysis, sandbox hostile-input probing, `stability` findings, and
   optional `general`/`explore` probe-worker fan-out → `crash-data.json`
-- ⏳ Dedicated **security** agent (secrets, auth, attack surface) — the last registry placeholder
+- ✅ CI/CD & deployment audit — `cicd-auditor` agent: CI pipeline quality (PR gating,
+  supply-chain pins), automated deployment, infrastructure as code, container pipeline,
+  release automation → `cicd-data.json`, scored as **ci-cd**
+- ✅ Dedicated security audit — `security-auditor` agent: secrets (working tree + git
+  history), auth & sessions, injection surfaces, crypto misuse, insecure config →
+  `security-data.json`, scored as **security**
+
+The agent fleet is complete: 13 custom agents + the built-in `explore`, covering 13 scored
+dimensions plus stability/security findings, all through the dual-review adjudication pipeline.
 
 The finding and verdict formats are defined both in
 `references/orchestration.md` (canonical) and in the agent system prompts — keep them in

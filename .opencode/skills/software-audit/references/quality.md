@@ -1,6 +1,6 @@
 # quality.md — documentation, code quality, tests & AI-readiness audit
 
-Five task agents (phase 2) cover the eight quality dimensions. Data flows like the dependency scores: **agents gather evidenced data into JSON, scripts compute every score**.
+Seven task agents (phase 2) cover the ten quality dimensions. Data flows like the dependency scores: **agents gather evidenced data into JSON, scripts compute every score**.
 
 ```
 documentation-auditor ──► audit-report/docs-data.json ─┐
@@ -8,6 +8,8 @@ code-quality-auditor ────► quality-data.json ◄── scripts/analyze
 test-coverage-auditor ──► tests-data.json ────────────┤   (reuses build-data.json suite/coverage in sandbox mode)
 ai-readiness-auditor ──► ai-data.json ────────────────┤
 build-run-auditor ─────► build-data.json (sandbox only)
+cicd-auditor ──────────► cicd-data.json ──────────────┤
+security-auditor ──────► security-data.json ───────────┤
 audit-report/stats.json (phase 1 baseline) ───────────┤
                                                       ▼
                         scripts/score_quality.py → audit-report/quality-scores.json
@@ -130,6 +132,53 @@ The complete-pipeline experience, strictly from the repo's own instructions. Eve
 
 Rules: `followed` is the documented command verbatim; `coveragePct` comes from captured tool output (never estimation); a hung stage is killed, `result: "failed"`, and reported. Deviations are **honest and complete** — an unrecorded deviation is a lie about the instructions. The `test-coverage-auditor` reuses `stages.test` instead of re-running the suite (see above).
 
+## cicd-data.json — cicd-auditor
+
+CI/CD & deployment automation. Mostly file analysis — nearly identical work in static and sandbox mode.
+
+```jsonc
+{
+  "schema": "software-audit/cicd@1",
+  "generated": "ISO", "target": "…", "mode": "static | sandbox",
+  "ci":        { "present": true, "rating": 7, "evidence": [".github/workflows/ci.yml"] },
+  "cd":        { "present": false, "rating": 3, "evidence": ["scripts/deploy.sh — human-run"] },
+  "iac":       { "present": true, "rating": 8, "evidence": ["infra/ (terraform)"], "tools": ["terraform"] },
+  "container": { "present": true, "rating": 6, "evidence": ["Dockerfile"] },
+  "release":   { "present": true, "rating": 7, "evidence": [".github/workflows/release.yml"] },
+    // any section may instead be: { "applicable": false, "reason": "library — no deployment" }
+  "automation": { "deployAutomated": false, "approvals": "none — manual script", "rollback": "none documented" },
+  "issues": [ { "id": "CICD-1", "severity": "high", "title": "third-party action pinned to a tag, not a SHA",
+                "evidence": ".github/workflows/ci.yml:34" } ],
+  "notes": ["…"]
+}
+```
+
+Rules: sections a repo genuinely cannot have are `applicable: false` with a reason (a CLI library has no CD) — they drop out of the score instead of rating 0. `automation.deployAutomated` is `true` only when a **pipeline**, not a human, performs the deploy. Pipeline issues (unpinned actions, secrets in logs, `continue-on-error` hiding breakage) go in `issues` with severity and are also candidate findings (category `cicd`); secrets found in workflows are category `secrets` findings instead.
+
+## security-data.json — security-auditor
+
+Dedicated security posture: secrets (working tree + git history), auth & sessions, injection surfaces, crypto, configuration.
+
+```jsonc
+{
+  "schema": "software-audit/security@1",
+  "generated": "ISO", "target": "…", "mode": "static | sandbox",
+  "areas": [
+    { "area": "secrets", "checked": true, "issues": 1, "evidence": "config/prod.env:4" },
+    { "area": "git history", "checked": false, "reason": "source tarball — no .git" }
+  ],
+  "issues": [
+    { "id": "SEC-1", "severity": "critical", "title": "AWS secret key committed",
+      "evidence": "config/prod.env:4", "redactedPrefix": "AKIA",
+      "alsoFinding": "AUD-07 or temp id" }
+  ],
+  "postureRating": 6,      // 0-10, evidence-backed via the area results
+  "notes": ["…"]
+}
+```
+
+Rules: **never exfiltrate a found secret** — location + redacted prefix only. Severity: exploitable secret / auth bypass → `critical`; direct injection surface / weak password hashing → `high`; risky config → `medium`; hardening gaps → `low`. `checked: false` areas are noted, never silently clean. Dependency advisories stay in `deps-data.json` (that score), referenced here — not duplicated.
+
 ## scores — formulas
 
 All scores 0–10 (10 best). Labels: `good` ≥ 8.5, `ok` ≥ 7, `attention` ≥ 5, `poor` < 5, `not evaluated` when the data is missing. None-values drop out of weighted mixes and reweight the rest.
@@ -144,6 +193,8 @@ All scores 0–10 (10 best). Labels: `good` ≥ 8.5, `ok` ≥ 7, `attention` ≥
 | `test-coverage` | coverage run exists: coverage% / 10 − min(2, 0.5 × critical gaps). Otherwise (static): 0.6 × test-ratio points (≥ .5→8, ≥ .25→6, ≥ .1→4, > 0→2, 0→0 from `stats.json` `test_to_code`) + 0.4 × test-quality rating |
 | `ai-readiness` | 0.7 × core-present ratio + 0.3 × nice-present ratio (×10) |
 | `build-instructions` | sandbox only: 10 − Σ deviation penalties — broken-instruction −2.0, missing-prerequisite −1.5, missing-step −1.5, extra-install −1.0, invented-step −1.0, ambiguity −0.4 (unknown kinds −1.0), floor 0. Static mode: not evaluated |
+| `ci-cd` | mean rating over the **applicable** sections (CI, CD, IaC, container, release); sections marked `applicable: false` drop out; no applicable section rated → not evaluated. Detail flags `deployAutomated: false` |
+| `security` | 0.5 × posture rating + 0.5 × issue score, where issue score = 10 − min(Σ issue penalties, 8) with critical −3, high −1.5, medium −0.7, low −0.3 (no issues → 10); floor 2 on the issue part |
 
 `overall` = mean of the evaluated dimensions. A dimension whose agent data file is missing is **not evaluated** — the stats baseline only *modulates* dimensions whose agent actually ran (documentation needs at least one agent rating; test-coverage needs `tests-data.json`). **Never recompute or adjust scores by hand** — wrong-looking score means wrong data: fix the data file and rerun. Reviewers re-derive by re-running `score_quality.py` on the same audit dir.
 

@@ -79,9 +79,12 @@ python3 scripts/build_report.py audit-report/report-data.json audit-report/REPOR
       "code-quality":   { "score": 6.5, "label": "…", "detail": "…" },
       "patterns":       { "score": 7.2, "label": "…", "detail": "…" },
       "test-coverage":  { "score": 5.5, "label": "…", "detail": "…" },
-      "ai-readiness":   { "score": 4.0, "label": "…", "detail": "…" }
+      "ai-readiness":   { "score": 4.0, "label": "…", "detail": "…" },
+      "build-instructions": { "score": 4.5, "label": "…", "detail": "…" },
+      "ci-cd":         { "score": 6.8, "label": "…", "detail": "…" },
+      "security":      { "score": 6.9, "label": "…", "detail": "…" }
     },
-    "overall": { "score": 7.1, "label": "…", "detail": "mean of 10 evaluated dimensions" }
+    "overall": { "score": 6.9, "label": "…", "detail": "mean of the evaluated dimensions" }
   },
   "dependencies": [
     {
