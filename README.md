@@ -64,7 +64,8 @@ software_audit/
     │   ├── code-quality-auditor.md        inherits session model — duplication, functions, patterns
     │   ├── test-coverage-auditor.md       inherits session model — coverage & critical gaps
     │   ├── ai-readiness-auditor.md        inherits session model — AI/agent readiness
-    │   └── build-run-auditor.md           inherits session model — sandbox build & run + deviations
+    │   ├── build-run-auditor.md           inherits session model — sandbox build & run + deviations
+    │   └── crash-hunter.md                inherits session model — crash hunting + probe-worker fan-out
     └── skills/
         └── software-audit/
             ├── SKILL.md                   ← the orchestrator skill (entry point)
@@ -75,7 +76,8 @@ software_audit/
             │   ├── report-data.md         JSON schema for the interactive report data
             │   ├── stats.md               JSON schema + definitions for the quantitative baseline
             │   ├── deps.md                deps-data/scores schemas, license categories, scoring formulas
-            │   └── quality.md             docs/quality/tests/ai schemas, checklists, scoring formulas
+            │   ├── quality.md             docs/quality/tests/ai schemas, checklists, scoring formulas
+            │   └── crash-hunting.md       crash taxonomy, probe playbook, fan-out protocol, crash-data schema
             ├── scripts/
             │   ├── build_report.py        builds REPORT.html from report-data.json (stdlib only)
             │   ├── collect_stats.py       collects the baseline: size, LOC/doc/test, per language
@@ -129,9 +131,10 @@ Built so far (step-by-step construction, in progress):
   builds & runs the complete system and the tests with coverage strictly per the repo's
   own instructions — every extra install or invented step is a recorded deviation and
   feeds the build-instructions score.
-- ⏳ **Task subagents** (one per audit dimension — security, dependencies, licensing, …)
-  are added next, step by step (`stats-collector` was the first; scoring rules anchor
-  against its baseline)
+- ✅ Crash & severe-bug hunting — `crash-hunter` agent (`references/crash-hunting.md`):
+  static crash-path analysis, sandbox hostile-input probing, `stability` findings, and
+  optional `general`/`explore` probe-worker fan-out → `crash-data.json`
+- ⏳ Dedicated **security** agent (secrets, auth, attack surface) — the last registry placeholder
 
 The finding and verdict formats are defined both in
 `references/orchestration.md` (canonical) and in the agent system prompts — keep them in

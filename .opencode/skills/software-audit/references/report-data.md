@@ -35,7 +35,7 @@ python3 scripts/build_report.py audit-report/report-data.json audit-report/REPOR
       "id": "AUD-01",
       "title": "short title",
       "severity": "critical | high | medium | low | info",
-      "category": "security | dependencies | code-quality | licensing | secrets | build | runtime | other",
+      "category": "security | dependencies | code-quality | documentation | tests | licensing | secrets | build | runtime | stability | ai-readiness | other",
       "confidence": "high | medium | low",
       "evidence": "path:line / lock entry / command + output — plain text, backticks for code",
       "impact": "what an attacker or breakage gains, concretely",

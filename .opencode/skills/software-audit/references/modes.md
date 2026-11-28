@@ -53,7 +53,7 @@ Static mode is enforced by **instruction, not by permissions**: the analysis age
 | Static task audits (security, deps, licenses, docs, code quality, AI readiness) | run | run — evidence gets *more* precise where tooling needs deps installed (e.g. type-checking); do installs where needed |
 | Test suite run & coverage (`test-coverage-auditor`) | approximated: test-to-code ratio + critical-gap analysis | runs — actual coverage % when tooling exists (reuses the build-run pass's capture when present) |
 | Complete build & run per repo instructions (`build-run-auditor`) | *not evaluated (static mode)* | runs **first** in phase 2 — install, build, run, tests with coverage; deviations feed the `build-instructions` score |
-| Dynamic checks (build verification, test run, runtime probes) | skipped → *not evaluated (static mode)* | run |
+| Crash & severe-bug hunting (`crash-hunter`) | code-level crash-path analysis — no execution of the audited software | runs — probes the built system with hostile inputs; may fan out `general` probe workers |
 | Synthesis (`main-auditor`) | runs | runs |
 | Verification (`reviewer1`, `reviewer2`) | runs | runs — reviewers may reproduce findings empirically |
 | Final report | flags every not-evaluated check | includes empirical results |

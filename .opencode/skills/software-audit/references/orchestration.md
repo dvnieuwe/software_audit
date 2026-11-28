@@ -39,8 +39,9 @@ The **quality audits** produce their own machine-readable data (schemas & formul
 - `test-coverage-auditor` → `tests-data.json` — coverage when tooling exists (reuses `build-data.json` in sandbox mode), critical gaps, test quality
 - `ai-readiness-auditor` → `ai-data.json` — AI/agent readiness checklist
 - `build-run-auditor` → `build-data.json` — sandbox only: installs, builds, runs the complete system, tests with coverage, strictly per the repo's own instructions; deviations feed the `build-instructions` score
+- `crash-hunter` → `crash-data.json` — actively hunts crashes & severe bugs (category `stability`): static crash-path analysis, sandbox hostile-input probing of the built system; **may fan out `general`/`explore` subagents as probe workers** (taxonomy, playbook, protocol: `references/crash-hunting.md`)
 
-**After all task agents finish**, the orchestrator runs `python3 <skill-dir>/scripts/score_quality.py audit-report` → `audit-report/quality-scores.json` — the seven quality dimensions (documentation, doc-code-match, completeness, code-quality, patterns, test-coverage, ai-readiness). One run, single writer, after the data is complete.
+**After all task agents finish**, the orchestrator runs `python3 <skill-dir>/scripts/score_quality.py audit-report` → `audit-report/quality-scores.json` — the eight quality dimensions (documentation, doc-code-match, completeness, code-quality, patterns, test-coverage, ai-readiness, build-instructions). One run, single writer, after the data is complete.
 
 ### Phase 3 — Synthesis
 `main-auditor` reads all evidence files, cross-cuts them (patterns that only appear across files), hunts false negatives, deduplicates, and writes `audit-report/findings-draft.md` — the single findings register in the standard format.
@@ -76,7 +77,8 @@ Then build the interactive HTML report:
 | `test-coverage-auditor` | inherits session model | subagent | Coverage, critical gaps, test quality → `tests-data.json` (phase 2) | defined |
 | `ai-readiness-auditor` | inherits session model | subagent | AI/agent readiness checklist → `ai-data.json` (phase 2) | defined |
 | `build-run-auditor` | inherits session model | subagent | Sandbox: build & run complete system + tests w/ coverage per repo instructions → `build-data.json` (phase 2, sandbox only) | defined |
-| task agents (one per audit dimension) | — | subagent | Evidence gathering + candidate findings per dimension | *to be added step by step* |
+| `crash-hunter` | inherits session model | subagent | **Actively hunts crashes & severe bugs** → `crash-data.json` + findings (`stability`); may fan out `general`/`explore` probe workers (phase 2) | defined |
+| dedicated security agent | — | subagent | Secrets, auth, attack surface | *to be added — the last placeholder* |
 
 New task agents are added as `.opencode/agents/<name>.md` and registered here with their dimension, model, and permissions.
 
@@ -88,7 +90,7 @@ Every candidate finding, in evidence files and in `findings-draft.md`, uses exac
 ## AUD-<nn> — <short title>
 
 - **Severity**: critical | high | medium | low | info
-- **Category**: security | dependencies | code-quality | documentation | tests | licensing | secrets | build | runtime | ai-readiness | other
+- **Category**: security | dependencies | code-quality | documentation | tests | licensing | secrets | build | runtime | stability | ai-readiness | other
 - **Confidence**: high | medium | low
 - **Evidence**: <path:line, lock-file entry, or captured command + output>
 - **Impact**: <what an attacker/breakage gains, concretely>
@@ -137,6 +139,7 @@ audit-report/
 ├── build-data.json          # sandbox build & run data (phase 2) — schema: references/quality.md
 ├── docs-data.json          # documentation data (phase 2) — schema: references/quality.md
 ├── quality-data.json       # code quality & patterns data (phase 2) — schema: references/quality.md
+├── crash-data.json          # crash & severe-bug hunt data (phase 2) — schema: references/crash-hunting.md
 ├── tests-data.json         # test coverage data (phase 2) — schema: references/quality.md
 ├── ai-data.json            # AI-readiness data (phase 2) — schema: references/quality.md
 ├── quality-scores.json     # the seven quality scores — written by scripts/score_quality.py
