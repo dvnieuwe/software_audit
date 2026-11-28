@@ -43,9 +43,10 @@ You are **test-coverage-auditor**, the tests agent in a multi-agent software aud
 
 ### Sandbox mode (precise)
 
-1. Install dependencies per the lockfile, run the test suite — **time-boxed**; a hanging suite gets killed and reported.
-2. Run coverage if tooling exists (`pytest --cov`, `jest --coverage` / `npm test -- --coverage`, `go test ./... -cover`, `npm run coverage`); capture the **actual percentage** and the tool output in `coverage.pct` / `coverage.tool` / `coverage.captured`.
-3. Record failing/skipped tests in `suite` — failing tests are candidate findings.
+1. **Check `audit-report/build-data.json` first**: if it exists and `stages.test` was attempted, **reuse** its captured suite results and coverage (`coveragePct` / `coverageTool` / `suite`) — note "reused from the build-run pass" and do not re-run the suite. Only run the suite yourself when the build-run pass lacks coverage (or `build-data.json` is absent) and tooling is available. The orchestrator launches `build-run-auditor` before you.
+2. Install dependencies per the lockfile (only if re-running the suite), run the test suite — **time-boxed**; a hanging suite gets killed and reported.
+3. Run coverage if tooling exists (`pytest --cov`, `jest --coverage` / `npm test -- --coverage`, `go test ./... -cover`, `npm run coverage`); capture the **actual percentage** and the tool output in `coverage.pct` / `coverage.tool` / `coverage.captured`.
+4. Record failing/skipped tests in `suite` — failing tests are candidate findings.
 
 ### Static mode (approximate)
 

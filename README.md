@@ -60,10 +60,11 @@ software_audit/
     │   ├── reviewer2.md                   Qwen3.8 Flash high — adversarial review
     │   ├── stats-collector.md             inherits session model — quantitative baseline
     │   ├── dependency-auditor.md          inherits session model — tools & libraries + scores
-    │   ├── documentation-auditor.md      inherits session model — docs, doc-code match, completeness
+    │   ├── documentation-auditor.md       inherits session model — docs, doc-code match, completeness
     │   ├── code-quality-auditor.md        inherits session model — duplication, functions, patterns
-    │   ├── test-coverage-auditor.md      inherits session model — coverage & critical gaps
-    │   └── ai-readiness-auditor.md       inherits session model — AI/agent readiness
+    │   ├── test-coverage-auditor.md       inherits session model — coverage & critical gaps
+    │   ├── ai-readiness-auditor.md        inherits session model — AI/agent readiness
+    │   └── build-run-auditor.md           inherits session model — sandbox build & run + deviations
     └── skills/
         └── software-audit/
             ├── SKILL.md                   ← the orchestrator skill (entry point)
@@ -119,11 +120,15 @@ Built so far (step-by-step construction, in progress):
   installed), latest, advisories, licenses → `deps-data.json`, scored by
   `scripts/score_dependencies.py` → **freshness / vulnerability / license scores** → `scores.json`,
   rendered as the Scores section + dependency table in the HTML report
-- ✅ Quality audits — four agents (`documentation-auditor`, `code-quality-auditor`,
-  `test-coverage-auditor`, `ai-readiness-auditor`) + `scripts/analyze_code.py` and
-  `scripts/score_quality.py` → **documentation / doc-code-match / completeness /
-  code-quality / patterns / test-coverage / ai-readiness scores** → `quality-scores.json`,
-  merged with the dependency scores into the report's overall score
+- ✅ Quality audits — five agents (`documentation-auditor`, `code-quality-auditor`,
+  `test-coverage-auditor`, `ai-readiness-auditor`, and sandbox-only `build-run-auditor`)
+  + `scripts/analyze_code.py` and `scripts/score_quality.py` → **documentation /
+  doc-code-match / completeness / code-quality / patterns / test-coverage /
+  ai-readiness / build-instructions scores** → `quality-scores.json`, merged with the
+  dependency scores into the report's overall score. In sandbox mode, `build-run-auditor`
+  builds & runs the complete system and the tests with coverage strictly per the repo's
+  own instructions — every extra install or invented step is a recorded deviation and
+  feeds the build-instructions score.
 - ⏳ **Task subagents** (one per audit dimension — security, dependencies, licensing, …)
   are added next, step by step (`stats-collector` was the first; scoring rules anchor
   against its baseline)

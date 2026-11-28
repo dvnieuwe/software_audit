@@ -1,18 +1,19 @@
 # quality.md — documentation, code quality, tests & AI-readiness audit
 
-Four task agents (phase 2) cover the seven quality dimensions. Data flows like the dependency scores: **agents gather evidenced data into JSON, scripts compute every score**.
+Five task agents (phase 2) cover the eight quality dimensions. Data flows like the dependency scores: **agents gather evidenced data into JSON, scripts compute every score**.
 
 ```
 documentation-auditor ──► audit-report/docs-data.json ─┐
 code-quality-auditor ────► quality-data.json ◄── scripts/analyze_code.py → analysis.json
-test-coverage-auditor ──► tests-data.json ────────────┤   (orchestrator runs after phase 2)
+test-coverage-auditor ──► tests-data.json ────────────┤   (reuses build-data.json suite/coverage in sandbox mode)
 ai-readiness-auditor ──► ai-data.json ────────────────┤
+build-run-auditor ─────► build-data.json (sandbox only)
 audit-report/stats.json (phase 1 baseline) ───────────┤
                                                       ▼
                         scripts/score_quality.py → audit-report/quality-scores.json
 ```
 
-The orchestrator runs `score_quality.py` **once, after all task agents finish** (single writer, no races — unlike the dependency scores, which the dependency-auditor scores itself in phase 2). Schemas below; formulas are implemented in `score_quality.py` and listed here — keep in sync.
+The orchestrator runs `score_quality.py` **once, after all task agents finish** (single writer, no races — unlike the dependency scores, which the dependency-auditor scores itself in phase 2). **Sandbox sequencing**: in sandbox mode the orchestrator launches `build-run-auditor` **first** and waits for it — it installs and builds in the target, and concurrent installs from parallel agents would race — then the remaining task agents run in parallel. Schemas below; formulas are implemented in `score_quality.py` and listed here — keep in sync.
 
 ## docs-data.json — documentation-auditor
 
@@ -98,6 +99,37 @@ Checklist (adjust per repo, keep every item evidence-backed):
 - **core** — agent instructions file (AGENTS.md / CLAUDE.md / equivalent); agent skills or commands (.opencode/, .claude/skills, prompt templates); LLM-navigable docs (llms.txt, docs index, doc structure a fresh agent can follow); deterministic task entry points (Makefile / justfile / package.json scripts — runnable without human judgment); discoverable structure (manifests, config, entry points at expected places); instrumentation for agents (MCP servers, hooks, lint/format/test wiring agents can rely on).
 - **nice** — ADRs/design docs; examples directory; comments explaining *why*; .editorconfig / tool configs; seed/demo scripts; small testable modules.
 
+## build-data.json — build-run-auditor (sandbox mode only)
+
+The complete-pipeline experience, strictly from the repo's own instructions. Every departure from those instructions is a **deviation** and is scored (below). In static mode the agent does not run and the `build-instructions` dimension is *not evaluated (static mode)*.
+
+```jsonc
+{
+  "schema": "software-audit/build@1",
+  "generated": "ISO", "target": "…", "mode": "sandbox",
+  "instructions": { "sources": ["README.md:12", "Makefile", ".github/workflows/ci.yml"] },
+    // wherever the repo itself documents install/build/run/test
+  "stages": {
+    "install": { "attempted": true, "result": "success | partial | failed", "followed": "npm ci", "seconds": 120, "notes": "…" },
+    "build":   { "attempted": true, "result": "success", "followed": "npm run build", "seconds": 45 },
+    "run":     { "attempted": true, "result": "success", "followed": "node dist/server.js",
+                 "evidence": "curl localhost:3000/health → 200", "notes": "…" },
+    "test":    { "attempted": true, "result": "success", "followed": "pytest --cov",
+                 "passed": 41, "failed": 2, "skipped": 1,
+                 "coveragePct": 72.5, "coverageTool": "pytest-cov" }
+  },
+  "deviations": [
+    { "stage": "install", "kind": "missing-prerequisite | missing-step | broken-instruction | extra-install | invented-step | ambiguity",
+      "what": "needed Node 22; nothing in the repo mentions a node version",
+      "evidence": "no .nvmrc, no engines field, README silent",
+      "fix": "installed node 22 via nvm" }
+  ],
+  "notes": ["…"]
+}
+```
+
+Rules: `followed` is the documented command verbatim; `coveragePct` comes from captured tool output (never estimation); a hung stage is killed, `result: "failed"`, and reported. Deviations are **honest and complete** — an unrecorded deviation is a lie about the instructions. The `test-coverage-auditor` reuses `stages.test` instead of re-running the suite (see above).
+
 ## scores — formulas
 
 All scores 0–10 (10 best). Labels: `good` ≥ 8.5, `ok` ≥ 7, `attention` ≥ 5, `poor` < 5, `not evaluated` when the data is missing. None-values drop out of weighted mixes and reweight the rest.
@@ -111,6 +143,7 @@ All scores 0–10 (10 best). Labels: `good` ≥ 8.5, `ok` ≥ 7, `attention` ≥
 | `patterns` | 10 − deductions; anti-patterns: major −2, moderate −1, minor −0.4; missing patterns: major −1, moderate −0.5, minor −0.2; floor 0. `assessed: false` → not evaluated |
 | `test-coverage` | coverage run exists: coverage% / 10 − min(2, 0.5 × critical gaps). Otherwise (static): 0.6 × test-ratio points (≥ .5→8, ≥ .25→6, ≥ .1→4, > 0→2, 0→0 from `stats.json` `test_to_code`) + 0.4 × test-quality rating |
 | `ai-readiness` | 0.7 × core-present ratio + 0.3 × nice-present ratio (×10) |
+| `build-instructions` | sandbox only: 10 − Σ deviation penalties — broken-instruction −2.0, missing-prerequisite −1.5, missing-step −1.5, extra-install −1.0, invented-step −1.0, ambiguity −0.4 (unknown kinds −1.0), floor 0. Static mode: not evaluated |
 
 `overall` = mean of the evaluated dimensions. A dimension whose agent data file is missing is **not evaluated** — the stats baseline only *modulates* dimensions whose agent actually ran (documentation needs at least one agent rating; test-coverage needs `tests-data.json`). **Never recompute or adjust scores by hand** — wrong-looking score means wrong data: fix the data file and rerun. Reviewers re-derive by re-running `score_quality.py` on the same audit dir.
 

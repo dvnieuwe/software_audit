@@ -28,14 +28,17 @@ The orchestrator turns both into the audit plan: which task agents to launch, an
 Launch one registered task subagent per audit dimension (see registry below), in parallel where independent. Each agent:
 reads `audit-context.md` + `recon.md` + `stats.json` — the quantitative baseline —, does its own evidence gathering for its dimension, and writes `audit-report/evidence/<dimension>.md` — raw evidence plus **candidate findings** in the standard finding format. Quantify where it matters: findings per KLOC, per-language weight, test-to-code ratio — denominators always come from `stats.json`, never ad-hoc recomputation.
 
+**Sandbox sequencing** — in sandbox mode, launch **`build-run-auditor` first and wait for it**: it installs and builds in the target (concurrent installs from parallel agents would race) and establishes the environment strictly from the repo's own instructions, recording every deviation → `build-data.json`. Then launch the remaining task agents in parallel; they may read `build-data.json` (`test-coverage-auditor` reuses its suite/coverage capture instead of re-running). In static mode `build-run-auditor` does not run and the `build-instructions` dimension is *not evaluated (static mode)*.
+
 The **dependency audit** (`dependency-auditor`) additionally writes machine-readable `audit-report/deps-data.json` — every tool & library: used version, latest version, advisories, license — and runs `scripts/score_dependencies.py` → `audit-report/scores.json`, the audit's **freshness / vulnerability / license scores** (schemas & formulas: `references/deps.md`).
 
 The **quality audits** produce their own machine-readable data (schemas & formulas: `references/quality.md`):
 
 - `documentation-auditor` → `docs-data.json` — functional/technical doc ratings, documented-claim checks, completeness
 - `code-quality-auditor` → `quality-data.json` — runs `scripts/analyze_code.py` → `analysis.json` (duplication, long functions), craftsmanship rating, patterns
-- `test-coverage-auditor` → `tests-data.json` — coverage when tooling exists, critical gaps, test quality
+- `test-coverage-auditor` → `tests-data.json` — coverage when tooling exists (reuses `build-data.json` in sandbox mode), critical gaps, test quality
 - `ai-readiness-auditor` → `ai-data.json` — AI/agent readiness checklist
+- `build-run-auditor` → `build-data.json` — sandbox only: installs, builds, runs the complete system, tests with coverage, strictly per the repo's own instructions; deviations feed the `build-instructions` score
 
 **After all task agents finish**, the orchestrator runs `python3 <skill-dir>/scripts/score_quality.py audit-report` → `audit-report/quality-scores.json` — the seven quality dimensions (documentation, doc-code-match, completeness, code-quality, patterns, test-coverage, ai-readiness). One run, single writer, after the data is complete.
 
@@ -72,6 +75,7 @@ Then build the interactive HTML report:
 | `code-quality-auditor` | inherits session model | subagent | Duplication, long functions, craftsmanship, patterns → `quality-data.json` (phase 2) | defined |
 | `test-coverage-auditor` | inherits session model | subagent | Coverage, critical gaps, test quality → `tests-data.json` (phase 2) | defined |
 | `ai-readiness-auditor` | inherits session model | subagent | AI/agent readiness checklist → `ai-data.json` (phase 2) | defined |
+| `build-run-auditor` | inherits session model | subagent | Sandbox: build & run complete system + tests w/ coverage per repo instructions → `build-data.json` (phase 2, sandbox only) | defined |
 | task agents (one per audit dimension) | — | subagent | Evidence gathering + candidate findings per dimension | *to be added step by step* |
 
 New task agents are added as `.opencode/agents/<name>.md` and registered here with their dimension, model, and permissions.
@@ -130,6 +134,7 @@ audit-report/
 ├── deps-data.json          # dependency & tooling data (phase 2) — schema: references/deps.md
 ├── scores.json             # dependency scores (phase 2) — written by scripts/score_dependencies.py
 ├── analysis.json           # deterministic code metrics (phase 2) — written by scripts/analyze_code.py
+├── build-data.json          # sandbox build & run data (phase 2) — schema: references/quality.md
 ├── docs-data.json          # documentation data (phase 2) — schema: references/quality.md
 ├── quality-data.json       # code quality & patterns data (phase 2) — schema: references/quality.md
 ├── tests-data.json         # test coverage data (phase 2) — schema: references/quality.md

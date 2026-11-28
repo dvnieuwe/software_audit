@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Score the quality audit: documentation, doc-code match, completeness,
-code quality, patterns, test coverage, and AI readiness.
+code quality, patterns, test coverage, AI readiness, and build & run
+instructions.
 
 Usage:
     python3 score_quality.py [AUDIT_DIR]
@@ -14,9 +15,10 @@ Reads (each optional — a missing file scores its dimensions *not evaluated*):
     <dir>/quality-data.json code-quality agent data (incl. analyze_code.py metrics)
     <dir>/tests-data.json   test-coverage agent data
     <dir>/ai-data.json      AI-readiness agent data
+    <dir>/build-data.json   sandbox build & run data (build-run-auditor; sandbox mode only)
 
 Writes:
-    <dir>/quality-scores.json — seven dimensions, 0-10 (10 = best), plus an
+    <dir>/quality-scores.json — eight dimensions, 0-10 (10 = best), plus an
     overall score. Same labels as the dependency scores: good (>= 8.5),
     ok (>= 7), attention (>= 5), poor (< 5), not evaluated.
 
@@ -39,6 +41,16 @@ LABELS: list[tuple[float, str]] = [(8.5, "good"), (7.0, "ok"), (5.0, "attention"
 
 PENALTY_ANTI = {"major": 2.0, "moderate": 1.0, "minor": 0.4}
 PENALTY_MISSING = {"major": 1.0, "moderate": 0.5, "minor": 0.2}
+
+# build & run instruction deviations (sandbox mode)
+BUILD_PENALTY = {
+    "broken-instruction": 2.0,     # documented step errors as written
+    "missing-prerequisite": 1.5,  # undocumented runtime / toolchain needed
+    "missing-step": 1.5,          # needed step absent from the docs
+    "extra-install": 1.0,          # undocumented package needed
+    "invented-step": 1.0,          # undocumented workaround figured out
+    "ambiguity": 0.4,              # unclear instruction, had to interpret
+}
 
 
 def fail(msg: str) -> None:
@@ -312,6 +324,39 @@ def dim_ai_readiness(ai) -> dict:
     return {"score": round1(score), "label": label_for(score), "detail": " · ".join(parts)}
 
 
+def dim_build_instructions(build) -> dict:
+    """Sandbox only: how good are the repo's own build & run instructions."""
+    if not isinstance(build, dict):
+        return not_eval("sandbox only — build & run instructions not exercised (static mode)")
+    stages = build.get("stages") or {}
+    devs = build.get("deviations") or []
+    counts: dict[str, int] = {}
+    penalty = 0.0
+    for d in devs:
+        kind = str((d or {}).get("kind", "invented-step")).lower()
+        counts[kind] = counts.get(kind, 0) + 1
+        penalty += BUILD_PENALTY.get(kind, 1.0)
+    score = max(0.0, 10.0 - penalty)
+    parts = []
+    for st in ("install", "build", "run", "test"):
+        s = stages.get(st) or {}
+        if not s.get("attempted"):
+            parts.append(f"{st} not attempted")
+            continue
+        res = str(s.get("result") or "?").lower()
+        mark = "✓" if res == "success" else ("~" if res == "partial" else "✗")
+        parts.append(f"{st} {mark}")
+    t = stages.get("test") or {}
+    if num(t.get("coveragePct")) is not None:
+        parts.append(f"coverage {t['coveragePct']:g}%")
+    if devs:
+        summary = ", ".join(f"{v} {k}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1]))
+        parts.append(f"{len(devs)} deviation" + ("" if len(devs) == 1 else "s")
+                     + f" ({summary})")
+    parts.append("repo instructions followed")
+    return {"score": round1(score), "label": label_for(score), "detail": " · ".join(parts)}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -329,10 +374,12 @@ def main() -> None:
     quality = load_json(audit_dir / "quality-data.json")
     tests = load_json(audit_dir / "tests-data.json")
     ai = load_json(audit_dir / "ai-data.json")
+    build = load_json(audit_dir / "build-data.json")
 
     notes: list[str] = []
     for name, obj in (("docs-data.json", docs), ("quality-data.json", quality),
-                      ("tests-data.json", tests), ("ai-data.json", ai)):
+                      ("tests-data.json", tests), ("ai-data.json", ai),
+                      ("build-data.json", build)):
         if obj is None:
             notes.append(f"{name} missing — its dimensions are not evaluated")
 
@@ -344,6 +391,7 @@ def main() -> None:
         "patterns": dim_patterns(quality),
         "test-coverage": dim_test_coverage(tests, stats),
         "ai-readiness": dim_ai_readiness(ai),
+        "build-instructions": dim_build_instructions(build),
     }
 
     evaluated = [d["score"] for d in dims.values() if d["score"] is not None]
