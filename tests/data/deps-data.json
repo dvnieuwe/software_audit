@@ -1,0 +1,115 @@
+{
+  "schema": "software-audit/deps@1",
+  "generated": "2026-11-28T00:00:00+00:00",
+  "target": "crafted fixture data — exercises every branch of score_dependencies.py",
+  "mode": "sandbox",
+  "vulnCheck": "checked",
+  "ecosystems": ["pip"],
+  "dependencies": [
+    {
+      "name": "flask", "ecosystem": "pip", "type": "library", "direct": true,
+      "used": { "version": "2.0.1", "resolution": "lockfile" },
+      "latest": { "version": "3.0.0", "released": "2026-09-30" },
+      "vulnerabilities": [
+        { "id": "CVE-2023-30861", "severity": "high", "summary": "cookie leak", "fixedIn": "2.2.5", "source": "osv" }
+      ],
+      "license": { "spdx": "BSD-3-Clause", "category": "permissive", "source": "registry" }
+    },
+    {
+      "name": "requests", "ecosystem": "pip", "type": "library", "direct": true,
+      "used": { "version": "2.25.1", "resolution": "lockfile" },
+      "latest": { "version": "2.32.3", "released": "2026-06-01" },
+      "vulnerabilities": [
+        { "id": "CVE-2023-32681", "severity": "medium", "summary": "proxy-auth header leak", "fixedIn": "2.31.0", "source": "osv" }
+      ],
+      "license": { "spdx": "Apache-2.0", "category": "permissive", "source": "registry" }
+    },
+    {
+      "name": "gunicorn", "ecosystem": "pip", "type": "server", "direct": true,
+      "used": { "version": "20.1.0", "resolution": "lockfile" },
+      "latest": { "version": "23.0.0", "released": "2026-08-15" },
+      "vulnerabilities": [],
+      "license": { "spdx": "MIT", "category": "permissive", "source": "registry" }
+    },
+    {
+      "name": "pyyaml", "ecosystem": "pip", "type": "library", "direct": true,
+      "used": { "version": "5.3.1", "resolution": "lockfile" },
+      "latest": { "version": "6.0.2", "released": "2026-07-02" },
+      "vulnerabilities": [
+        { "id": "CVE-2020-14343", "severity": "critical", "summary": "yaml.load arbitrary code execution", "fixedIn": "5.4", "source": "osv" }
+      ],
+      "license": { "spdx": "MIT", "category": "permissive", "source": "registry" }
+    },
+    {
+      "name": "psycopg2-binary", "ecosystem": "pip", "type": "library", "direct": true,
+      "used": { "version": "2.9.5", "resolution": "installed" },
+      "latest": { "version": "2.9.10", "released": "2026-10-01" },
+      "vulnerabilities": [],
+      "license": { "spdx": "LGPL-3.0-only", "category": "weak-copyleft", "source": "registry", "note": "dynamically linked — fine for this app, but recheck if we ever statically bundle" }
+    },
+    {
+      "name": "werkzeug", "ecosystem": "pip", "type": "library", "direct": false,
+      "used": { "version": "2.0.1", "resolution": "installed" },
+      "latest": { "version": "3.1.3", "released": "2026-10-20" },
+      "vulnerabilities": [
+        { "id": "GHSA-xx11", "severity": "high", "summary": "debugger RCE", "fixedIn": "3.0.0", "source": "ghsa" },
+        { "id": "GHSA-xx12", "severity": "medium", "summary": "DoS in form parser", "fixedIn": "2.2.0", "source": "ghsa" },
+        { "id": "GHSA-xx13", "severity": "low", "summary": "open redirect", "fixedIn": "2.1.0", "source": "ghsa" }
+      ],
+      "license": { "spdx": "BSD-3-Clause", "category": "permissive", "source": "registry" }
+    },
+    {
+      "name": "some-broken-pkg", "ecosystem": "pip", "type": "library", "direct": false,
+      "used": { "version": "1.0.0", "resolution": "installed" },
+      "latest": { "version": "1.0.0", "released": "2025-01-01" },
+      "vulnerabilities": [
+        { "id": "CVE-A-1", "severity": "critical", "summary": "a", "fixedIn": "1.1", "source": "osv" },
+        { "id": "CVE-A-2", "severity": "critical", "summary": "b", "fixedIn": "1.1", "source": "osv" },
+        { "id": "CVE-A-3", "severity": "critical", "summary": "c", "fixedIn": "1.2", "source": "osv" },
+        { "id": "CVE-A-4", "severity": "high", "summary": "d", "fixedIn": "1.1", "source": "osv" },
+        { "id": "CVE-A-5", "severity": "high", "summary": "e", "fixedIn": "1.2", "source": "osv" }
+      ],
+      "license": { "spdx": "GPL-2.0-only", "category": "strong-copyleft", "source": "package", "note": "GPL library linked into the shipped binary — IP risk if we distribute" }
+    },
+    {
+      "name": "agpl-report-renderer", "ecosystem": "pip", "type": "library", "direct": false,
+      "used": { "version": null, "resolution": "manifest-range" },
+      "latest": { "version": "1.4.0", "released": "2026-05-05" },
+      "vulnerabilities": [],
+      "license": { "spdx": "AGPL-3.0-only", "category": "network-copyleft", "source": "package", "note": "used by the hosted report endpoint — AGPL source obligations likely triggered" }
+    },
+    {
+      "name": "unknown-license-lib", "ecosystem": "pip", "type": "library", "direct": true,
+      "used": { "version": "1.2.3", "resolution": "lockfile" },
+      "latest": { "version": "1.2.4", "released": "2026-02-02" },
+      "vulnerabilities": [],
+      "license": { "spdx": null, "category": null, "source": "assumed", "note": "no LICENSE file in the sdist, no registry metadata" }
+    },
+    {
+      "name": "commercial-profiler", "ecosystem": "pip", "type": "tool", "direct": true,
+      "used": { "version": "4.0.0", "resolution": "installed" },
+      "latest": { "version": "4.0.0", "released": "2025-11-11" },
+      "vulnerabilities": [],
+      "license": { "spdx": "LicenseRef-Commercial", "category": "commercial", "source": "vendor", "note": "seat-limited; CI usage counts as a seat" }
+    },
+    {
+      "name": "ahead-of-registry", "ecosystem": "pip", "type": "library", "direct": true,
+      "used": { "version": "9.9.9", "resolution": "installed" },
+      "latest": { "version": "2.0.0", "released": "2026-01-01" },
+      "vulnerabilities": [],
+      "license": { "spdx": "MIT", "category": "permissive", "source": "registry" }
+    },
+    {
+      "name": "weird-version", "ecosystem": "pip", "type": "library", "direct": true,
+      "used": { "version": "v1.x-branch", "resolution": "lockfile" },
+      "latest": { "version": "2.0.0", "released": "2026-03-03" },
+      "vulnerabilities": [
+        { "id": "CVE-B-1", "severity": "unknown", "summary": "no severity published", "fixedIn": null, "source": "nvd" }
+      ],
+      "license": { "spdx": "ISC", "category": "permissive", "source": "registry" }
+    }
+  ],
+  "notes": [
+    "crafted for the scoring-formula test: every freshness status, the per-dependency vulnerability cap, all license categories, and the unknown-severity advisory appear exactly once where indicated"
+  ]
+}

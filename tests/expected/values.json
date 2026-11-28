@@ -1,0 +1,483 @@
+{
+  "_comment": "golden values — regenerate with: python3 tests/run_tests.py --update",
+  "_updated": "2026-11-28T11:35:16+00:00",
+  "stats": {
+    "totals": {
+      "lines_code": 295,
+      "lines_doc": 79,
+      "lines_test": 17,
+      "lines_blank": 113,
+      "lines_all": 504
+    },
+    "ratios": {
+      "test_to_code": 0.0576,
+      "doc_to_code": 0.2678,
+      "avg_loc_per_analyzed_file": 14.9
+    },
+    "analyzed_file_count": 21,
+    "analyzed_skipped": {},
+    "languages": {
+      "Python": {
+        "files": 13,
+        "code": 234,
+        "doc": 46,
+        "test": 17,
+        "blank": 86
+      },
+      "YAML": {
+        "files": 1,
+        "code": 21,
+        "doc": 0,
+        "test": 0,
+        "blank": 1
+      },
+      "HTML": {
+        "files": 1,
+        "code": 16,
+        "doc": 0,
+        "test": 0,
+        "blank": 0
+      },
+      "Shell": {
+        "files": 1,
+        "code": 7,
+        "doc": 2,
+        "test": 0,
+        "blank": 2
+      },
+      "Dockerfile": {
+        "files": 1,
+        "code": 7,
+        "doc": 0,
+        "test": 0,
+        "blank": 2
+      },
+      "Makefile": {
+        "files": 1,
+        "code": 6,
+        "doc": 0,
+        "test": 0,
+        "blank": 2
+      },
+      "Text": {
+        "files": 1,
+        "code": 4,
+        "doc": 0,
+        "test": 0,
+        "blank": 0
+      },
+      "Markdown": {
+        "files": 2,
+        "code": 0,
+        "doc": 31,
+        "test": 0,
+        "blank": 20
+      }
+    },
+    "top_files_by_code": [
+      {
+        "path": "web/admin.py",
+        "code": 80
+      },
+      {
+        "path": "web/api.py",
+        "code": 56
+      },
+      {
+        "path": "storage/db.py",
+        "code": 36
+      },
+      {
+        "path": "core/auth.py",
+        "code": 22
+      },
+      {
+        "path": ".github/workflows/ci.yml",
+        "code": 21
+      },
+      {
+        "path": "templates/index.html",
+        "code": 16
+      },
+      {
+        "path": "web/app.py",
+        "code": 15
+      },
+      {
+        "path": "core/utils.py",
+        "code": 8
+      },
+      {
+        "path": "scripts/deploy.sh",
+        "code": 7
+      },
+      {
+        "path": "Dockerfile",
+        "code": 7
+      }
+    ]
+  },
+  "code-metrics": {
+    "codeLinesAnalyzed": 312,
+    "functions": {
+      "total": 31,
+      "long": 1,
+      "longest": {
+        "name": "reconcile",
+        "where": "web/admin.py:43",
+        "lines": 59
+      }
+    },
+    "longFiles": [],
+    "duplication": {
+      "blocks": 6,
+      "linesInvolved": 22
+    }
+  },
+  "arch": {
+    "modules": [
+      {
+        "module": "core",
+        "files": 6,
+        "fanIn": 2,
+        "fanOut": 1
+      },
+      {
+        "module": "storage",
+        "files": 2,
+        "fanIn": 2,
+        "fanOut": 1
+      },
+      {
+        "module": "tests",
+        "files": 1,
+        "fanIn": 0,
+        "fanOut": 1
+      },
+      {
+        "module": "web",
+        "files": 4,
+        "fanIn": 1,
+        "fanOut": 2
+      }
+    ],
+    "edges": 5,
+    "cycles": [
+      [
+        "core",
+        "storage",
+        "core"
+      ]
+    ],
+    "fanInHotspots": [
+      {
+        "module": "core",
+        "fanIn": 2
+      },
+      {
+        "module": "storage",
+        "fanIn": 2
+      },
+      {
+        "module": "web",
+        "fanIn": 1
+      }
+    ],
+    "externalImports": [
+      {
+        "specifier": "py:flask",
+        "count": 3
+      },
+      {
+        "specifier": "py:hashlib",
+        "count": 1
+      },
+      {
+        "specifier": "py:hmac",
+        "count": 1
+      },
+      {
+        "specifier": "py:json",
+        "count": 1
+      },
+      {
+        "specifier": "py:time",
+        "count": 1
+      },
+      {
+        "specifier": "py:os",
+        "count": 1
+      },
+      {
+        "specifier": "py:yaml",
+        "count": 1
+      },
+      {
+        "specifier": "py:sqlite3",
+        "count": 1
+      },
+      {
+        "specifier": "py:pytest",
+        "count": 1
+      },
+      {
+        "specifier": "py:requests",
+        "count": 1
+      }
+    ],
+    "unresolvedImports": 0
+  },
+  "deps-scoring": {
+    "dependency_count": 12,
+    "freshness": {
+      "score": 5.5,
+      "label": "attention",
+      "status_counts": {
+        "major-behind": 5,
+        "minor-behind": 1,
+        "patch-behind": 2,
+        "current": 2,
+        "unknown": 2
+      }
+    },
+    "vulnerability": {
+      "score": 0.0,
+      "label": "poor",
+      "by_severity": {
+        "high": 4,
+        "medium": 2,
+        "critical": 4,
+        "low": 1,
+        "unknown": 1
+      },
+      "affected": [
+        "flask",
+        "requests",
+        "pyyaml",
+        "werkzeug",
+        "some-broken-pkg",
+        "weird-version"
+      ]
+    },
+    "license": {
+      "score": 1.5,
+      "label": "poor",
+      "by_category": {
+        "permissive": 7,
+        "weak-copyleft": 1,
+        "strong-copyleft": 1,
+        "network-copyleft": 1,
+        "unknown": 1,
+        "commercial": 1
+      },
+      "concerns": [
+        "psycopg2-binary",
+        "some-broken-pkg",
+        "agpl-report-renderer",
+        "unknown-license-lib",
+        "commercial-profiler"
+      ]
+    },
+    "overall": {
+      "score": 2.3,
+      "label": "poor"
+    },
+    "rows": {
+      "flask": {
+        "status": "major-behind",
+        "points": 3.0,
+        "concern": true
+      },
+      "requests": {
+        "status": "minor-behind",
+        "points": 6.0,
+        "concern": true
+      },
+      "gunicorn": {
+        "status": "major-behind",
+        "points": 3.0,
+        "concern": false
+      },
+      "pyyaml": {
+        "status": "major-behind",
+        "points": 3.0,
+        "concern": true
+      },
+      "psycopg2-binary": {
+        "status": "patch-behind",
+        "points": 8.0,
+        "concern": true
+      },
+      "werkzeug": {
+        "status": "major-behind",
+        "points": 3.0,
+        "concern": true
+      },
+      "some-broken-pkg": {
+        "status": "current",
+        "points": 10.0,
+        "concern": true
+      },
+      "agpl-report-renderer": {
+        "status": "unknown",
+        "points": 5.0,
+        "concern": true
+      },
+      "unknown-license-lib": {
+        "status": "patch-behind",
+        "points": 8.0,
+        "concern": true
+      },
+      "commercial-profiler": {
+        "status": "current",
+        "points": 10.0,
+        "concern": true
+      },
+      "ahead-of-registry": {
+        "status": "unknown",
+        "points": 5.0,
+        "concern": false
+      },
+      "weird-version": {
+        "status": "major-behind",
+        "points": 3.0,
+        "concern": true
+      }
+    },
+    "freshness_unknown_notes": [
+      "agpl-report-renderer",
+      "ahead-of-registry"
+    ]
+  },
+  "quality-full": {
+    "dimensions": {
+      "documentation": {
+        "score": 6.0,
+        "label": "attention"
+      },
+      "doc-code-match": {
+        "score": 8.0,
+        "label": "ok"
+      },
+      "completeness": {
+        "score": 6.2,
+        "label": "attention"
+      },
+      "code-quality": {
+        "score": 5.0,
+        "label": "attention"
+      },
+      "patterns": {
+        "score": 6.1,
+        "label": "attention"
+      },
+      "test-coverage": {
+        "score": 4.8,
+        "label": "poor"
+      },
+      "ai-readiness": {
+        "score": 3.1,
+        "label": "poor"
+      },
+      "build-instructions": {
+        "score": 7.1,
+        "label": "ok"
+      },
+      "ci-cd": {
+        "score": 4.5,
+        "label": "poor"
+      },
+      "security": {
+        "score": 2.5,
+        "label": "poor"
+      },
+      "performance": {
+        "score": 6.4,
+        "label": "attention"
+      },
+      "architecture": {
+        "score": 6.4,
+        "label": "attention"
+      },
+      "accessibility": {
+        "score": 6.8,
+        "label": "attention"
+      }
+    },
+    "overall": {
+      "score": 5.6,
+      "label": "attention"
+    },
+    "notes": []
+  },
+  "quality-minimal": {
+    "dimensions": {
+      "documentation": {
+        "score": 5.0,
+        "label": "attention"
+      },
+      "doc-code-match": {
+        "score": null,
+        "label": "not evaluated"
+      },
+      "completeness": {
+        "score": null,
+        "label": "not evaluated"
+      },
+      "code-quality": {
+        "score": null,
+        "label": "not evaluated"
+      },
+      "patterns": {
+        "score": null,
+        "label": "not evaluated"
+      },
+      "test-coverage": {
+        "score": null,
+        "label": "not evaluated"
+      },
+      "ai-readiness": {
+        "score": null,
+        "label": "not evaluated"
+      },
+      "build-instructions": {
+        "score": null,
+        "label": "not evaluated"
+      },
+      "ci-cd": {
+        "score": null,
+        "label": "not evaluated"
+      },
+      "security": {
+        "score": null,
+        "label": "not evaluated"
+      },
+      "performance": {
+        "score": null,
+        "label": "not evaluated"
+      },
+      "architecture": {
+        "score": null,
+        "label": "not evaluated"
+      },
+      "accessibility": {
+        "score": null,
+        "label": "not evaluated"
+      }
+    },
+    "overall": {
+      "score": 5.0,
+      "label": "attention"
+    },
+    "notes": [
+      "quality-data.json missing — its dimensions are not evaluated",
+      "tests-data.json missing — its dimensions are not evaluated",
+      "ai-data.json missing — its dimensions are not evaluated",
+      "build-data.json missing — its dimensions are not evaluated",
+      "cicd-data.json missing — its dimensions are not evaluated",
+      "security-data.json missing — its dimensions are not evaluated",
+      "perf-data.json missing — its dimensions are not evaluated",
+      "arch-data.json missing — its dimensions are not evaluated"
+    ]
+  }
+}

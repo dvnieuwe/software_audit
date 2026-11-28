@@ -1,0 +1,17 @@
+{
+  "schema": "software-audit/cicd@1",
+  "generated": "2026-11-28T00:00:00+00:00",
+  "target": "crafted fixture data",
+  "mode": "sandbox",
+  "ci": { "present": true, "rating": 6, "evidence": [".github/workflows/ci.yml"] },
+  "cd": { "present": false, "rating": 3, "evidence": ["scripts/deploy.sh — human-run"] },
+  "iac": { "applicable": false, "reason": "single VM deploy — no infrastructure as code" },
+  "container": { "present": true, "rating": 5, "evidence": ["Dockerfile"] },
+  "release": { "present": true, "rating": 4, "evidence": ["git tags + manual release notes"] },
+  "automation": { "deployAutomated": false, "approvals": "none — manual script", "rollback": "none documented" },
+  "issues": [
+    { "id": "CICD-1", "severity": "high", "title": "third-party actions pinned to tags, not SHAs", "evidence": ".github/workflows/ci.yml:11-12" },
+    { "id": "CICD-2", "severity": "high", "title": "continue-on-error lets failing tests pass CI", "evidence": ".github/workflows/ci.yml:18" }
+  ],
+  "notes": ["crafted for the scoring-formula test"]
+}

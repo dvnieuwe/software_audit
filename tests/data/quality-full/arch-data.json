@@ -1,0 +1,14 @@
+{
+  "schema": "software-audit/arch@1",
+  "generated": "2026-11-28T00:00:00+00:00",
+  "target": "crafted fixture data",
+  "mode": "sandbox",
+  "analysis": "audit-report/arch-analysis.json",
+  "modules": { "count": 4, "cycles": 1 },
+  "rating": 5,
+  "issues": [
+    { "id": "ARCH-1", "severity": "high", "title": "circular dependency core ↔ storage", "evidence": "arch-analysis.json cycles[0]: core → storage → core" },
+    { "id": "ARCH-2", "severity": "medium", "title": "storage layer is a god module (all persistence, raw SQL, audit writes)", "evidence": "storage/db.py" }
+  ],
+  "notes": ["crafted for the scoring-formula test"]
+}

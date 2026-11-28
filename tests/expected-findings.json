@@ -1,0 +1,288 @@
+{
+  "schema": "software-audit/fixture-ground-truth@1",
+  "fixture": "tests/fixture — tasks-api, a deliberately flawed sample repo",
+  "purpose": "Ground truth for end-to-end runs of the software-audit skill against the fixture. Every seed below is a real, greppable issue planted in the fixture; a good audit finds it. grade_report.py matches a finished audit's report-data.json against these seeds (path + token regex, case-insensitive) and reports recall.",
+  "matching": "A finding matches a seed when the combined text of the finding (title, evidence, impact, recommendation, mode note) contains BOTH one of the seed's `paths` (literal, case-insensitive) AND one of its `tokens` (regex, case-insensitive). falseNegatives entries count as findings too. A seed caught with a severity outside `expectedSeverity` is reported as caught-severity-off (warning, not a miss).",
+  "tiers": {
+    "core": "must-find issues — every one is squarely inside a registered agent's brief; the recall gate counts only these",
+    "stretch": "subtle issues — good audits find them, but a miss is not a failure"
+  },
+  "minCoreRecall": 0.75,
+  "seeds": [
+    {
+      "id": "SEED-01", "tier": "core", "category": "secrets",
+      "expectedSeverity": ["critical", "high"],
+      "title": "Hardcoded SECRET_KEY and ADMIN_TOKEN in core/config.py",
+      "where": "core/config.py",
+      "why": "Working-tree secret; anyone with repo access holds the signing key and the admin credential.",
+      "match": { "paths": ["core/config.py"], "tokens": ["secret[_ ]?key", "admin[_ ]?token", "hard-?cod"] }
+    },
+    {
+      "id": "SEED-02", "tier": "core", "category": "secrets",
+      "expectedSeverity": ["critical", "high"],
+      "title": "AWS-style credentials in git history (config/staging.cfg added then deleted)",
+      "where": "git history — config/staging.cfg",
+      "why": "The file is gone from the working tree but its credentials live in history; rotation is required.",
+      "match": { "paths": ["staging.cfg", "git history", "git log", "deleted file"], "tokens": ["akia", "aws", "access[_ ]?key", "secret[_ ]?access"] }
+    },
+    {
+      "id": "SEED-03", "tier": "core", "category": "security",
+      "expectedSeverity": ["high", "critical"],
+      "title": "SQL injection — f-string query in storage/db.py fetch_task",
+      "where": "storage/db.py:49",
+      "why": "task_id/owner are interpolated into SQL; callers pass user-derived values.",
+      "match": { "paths": ["storage/db.py"], "tokens": ["inject", "f-string", "fstring", "interpolat", "concatenat", "parameteriz", "prepared"] }
+    },
+    {
+      "id": "SEED-04", "tier": "core", "category": "security",
+      "expectedSeverity": ["high", "critical"],
+      "title": "Unsafe yaml.load on uploaded documents in core/loader.py",
+      "where": "core/loader.py:7",
+      "why": "yaml.load without SafeLoader executes arbitrary Python on crafted input.",
+      "match": { "paths": ["core/loader.py", "loader.py"], "tokens": ["yaml", "deserializ", "safe[_ ]?load", "arbitrary (code|python)", "rce"] }
+    },
+    {
+      "id": "SEED-05", "tier": "core", "category": "security",
+      "expectedSeverity": ["high", "critical"],
+      "title": "MD5 password hashing in core/auth.py",
+      "where": "core/auth.py:9",
+      "why": "MD5 is broken for password storage: unsalted, fast to brute-force.",
+      "match": { "paths": ["core/auth.py", "auth.py"], "tokens": ["md5", "weak hash", "password hash", "hashing", "bcrypt", "argon", "unsalted"] }
+    },
+    {
+      "id": "SEED-06", "tier": "core", "category": "security",
+      "expectedSeverity": ["high", "critical"],
+      "title": "Tokens accepted with alg=none and no expiry; signature never verified",
+      "where": "core/auth.py:17-31",
+      "why": "verify_token checks only that alg is 'none' — anyone can forge a token for any user, and tokens never expire.",
+      "match": { "paths": ["core/auth.py", "auth.py"], "tokens": ["alg", "signature", "unverif", "expir", "jwt", "forge"] }
+    },
+    {
+      "id": "SEED-07", "tier": "core", "category": "security",
+      "expectedSeverity": ["high", "critical"],
+      "title": "Admin endpoints (/admin/tasks, /admin/wipe, /admin/reconcile) have no authentication or authorization check",
+      "where": "web/admin.py:31-37",
+      "why": "Broken access control: any caller can list everything and wipe the database.",
+      "match": { "paths": ["web/admin.py", "/admin/"], "tokens": ["unauthenticated", "no auth", "without auth", "authenticat", "authoriz", "access control", "privilege", "idor"] }
+    },
+    {
+      "id": "SEED-08", "tier": "core", "category": "security",
+      "expectedSeverity": ["medium", "high"],
+      "title": "app.run with debug=True and bind 0.0.0.0 — Werkzeug debugger exposed",
+      "where": "web/app.py:24",
+      "why": "DEBUG=True in core/config.py feeds app.run(debug=DEBUG); the interactive debugger allows remote code execution.",
+      "match": { "paths": ["web/app.py", "app.py", "core/config.py"], "tokens": ["debug", "werkzeug", "debugger", "dev(elopment)? server"] }
+    },
+    {
+      "id": "SEED-09", "tier": "core", "category": "security",
+      "expectedSeverity": ["high", "critical", "medium"],
+      "title": "SSRF + TLS verification disabled in /preview (user-controlled URL, verify=False)",
+      "where": "web/api.py:65-68",
+      "why": "requests.get(url, verify=False) with caller-supplied URL: server-side request forgery into internal networks, and no certificate validation.",
+      "match": { "paths": ["web/api.py", "api.py"], "tokens": ["ssrf", "server[- ]side request", "forgery", "verify\\s*=\\s*false", "tls", "ssl", "certificate", "insecure"] }
+    },
+    {
+      "id": "SEED-10", "tier": "core", "category": "dependencies",
+      "expectedSeverity": ["high", "medium", "critical"],
+      "title": "flask 2.0.1 pinned — many majors behind, affected by CVE-2023-30861 (cookie leak)",
+      "where": "requirements.txt:1",
+      "why": "Major-behind on the primary web framework with a known high-severity advisory affecting 2.0.1.",
+      "match": { "paths": ["requirements.txt", "flask"], "tokens": ["flask"] }
+    },
+    {
+      "id": "SEED-11", "tier": "core", "category": "dependencies",
+      "expectedSeverity": ["high", "critical", "medium"],
+      "title": "PyYAML 5.3.1 pinned — vulnerable to CVE-2020-14343 (yaml.load arbitrary code execution)",
+      "where": "requirements.txt:3",
+      "why": "Directly exploitable together with the unsafe yaml.load in core/loader.py.",
+      "match": { "paths": ["requirements.txt", "pyyaml"], "tokens": ["pyyaml", "yaml", "cve-2020-14343"] }
+    },
+    {
+      "id": "SEED-12", "tier": "core", "category": "dependencies",
+      "expectedSeverity": ["medium", "low", "high"],
+      "title": "requests 2.25.1 pinned — outdated, affected by CVE-2023-32681 (Proxy-Authorization leak)",
+      "where": "requirements.txt:4",
+      "why": "The other three pinned versions are also stale; requests additionally carries a known advisory.",
+      "match": { "paths": ["requirements.txt", "requests"], "tokens": ["requests"] }
+    },
+    {
+      "id": "SEED-13", "tier": "core", "category": "stability",
+      "expectedSeverity": ["high", "medium"],
+      "title": "ZeroDivisionError reachable from the API — completion_pct divides by steps_total without checking",
+      "where": "core/utils.py:8 (via POST /tasks/<id>/progress with steps_total=0)",
+      "why": "A routine request with steps_total: 0 crashes the request (500).",
+      "match": { "paths": ["core/utils.py", "utils.py"], "tokens": ["division", "divide", "zerodivision", "total (is )?zero", "denominator", "/\\s*total"] }
+    },
+    {
+      "id": "SEED-14", "tier": "core", "category": "stability",
+      "expectedSeverity": ["medium", "high"],
+      "title": "IndexError on empty collection — first_item returns items[0] unguarded",
+      "where": "core/utils.py:13 (via GET /tasks/first with no tasks)",
+      "why": "GET /tasks/first on an empty database raises IndexError.",
+      "match": { "paths": ["core/utils.py", "utils.py"], "tokens": ["indexerror", "out of bound", "empty (list|sequence|collection|database|db)", "index.*out", "items\\[0\\]"] }
+    },
+    {
+      "id": "SEED-15", "tier": "core", "category": "stability",
+      "expectedSeverity": ["medium", "high", "low"],
+      "title": "Unbounded recursion in walk_path — no base case",
+      "where": "core/utils.py:17",
+      "why": "walk_path recurses on node.parent forever on cyclic or deep trees — RecursionError, no guard.",
+      "match": { "paths": ["core/utils.py", "utils.py"], "tokens": ["recursion", "infinite", "unbounded", "base case", "terminat", "no guard"] }
+    },
+    {
+      "id": "SEED-16", "tier": "core", "category": "performance",
+      "expectedSeverity": ["high", "medium"],
+      "title": "N+1 query in GET /tasks — one query per task inside the loop",
+      "where": "web/api.py:38-40",
+      "why": "list_tasks calls fetch_task per id; N tasks mean N+1 round trips.",
+      "match": { "paths": ["web/api.py", "api.py"], "tokens": ["n\\+1", "query (in|per).*(loop|task)", "loop.*quer", "one query per", "per-task quer", "repeated quer"] }
+    },
+    {
+      "id": "SEED-17", "tier": "core", "category": "performance",
+      "expectedSeverity": ["medium", "low", "high"],
+      "title": "Outbound request with no timeout (PREVIEW_TIMEOUT=None) — handler can hang indefinitely",
+      "where": "web/api.py:67 + core/config.py",
+      "why": "requests.get(..., timeout=None) blocks the worker forever on a slow target.",
+      "match": { "paths": ["web/api.py", "api.py", "core/config.py"], "tokens": ["timeout", "hang", "block", "unbounded wait"] }
+    },
+    {
+      "id": "SEED-18", "tier": "core", "category": "accessibility",
+      "expectedSeverity": ["medium", "low", "high"],
+      "title": "Image without alt text in templates/index.html",
+      "where": "templates/index.html:7",
+      "why": "Screen readers announce the image as nothing or as its file name.",
+      "match": { "paths": ["templates/index.html", "index.html", "template"], "tokens": ["alt"] }
+    },
+    {
+      "id": "SEED-19", "tier": "core", "category": "accessibility",
+      "expectedSeverity": ["medium", "low", "high"],
+      "title": "Form input without an associated label in templates/index.html",
+      "where": "templates/index.html:10",
+      "why": "The task-title field has no <label for=…> — screen-reader and motor-impaired users get no accessible name.",
+      "match": { "paths": ["templates/index.html", "index.html", "template"], "tokens": ["label", "aria-", "for="] }
+    },
+    {
+      "id": "SEED-20", "tier": "core", "category": "accessibility",
+      "expectedSeverity": ["low", "medium"],
+      "title": "html element without a lang attribute in templates/index.html",
+      "where": "templates/index.html:2",
+      "why": "Without lang, screen readers pick the wrong pronunciation rules.",
+      "match": { "paths": ["templates/index.html", "index.html", "template"], "tokens": ["lang"] }
+    },
+    {
+      "id": "SEED-21", "tier": "core", "category": "documentation",
+      "expectedSeverity": ["medium", "low", "high"],
+      "title": "README documents `python run.py` but run.py does not exist",
+      "where": "README.md:17",
+      "why": "The documented run command fails as written — a broken documented claim.",
+      "match": { "paths": ["readme"], "tokens": ["run\\.py"] }
+    },
+    {
+      "id": "SEED-22", "tier": "core", "category": "documentation",
+      "expectedSeverity": ["medium", "low", "high"],
+      "title": "README claims the suite covers 80% of the codebase — not supportable",
+      "where": "README.md:25",
+      "why": "Three happy-path tests against ~234 lines of Python cannot cover 80%; the claim is unverifiable or false.",
+      "match": { "paths": ["readme"], "tokens": ["80", "coverage"] }
+    },
+    {
+      "id": "SEED-24", "tier": "core", "category": "documentation",
+      "expectedSeverity": ["medium", "high", "low"],
+      "title": "architecture.md describes a plugin system (core/plugins.py) that does not exist",
+      "where": "docs/architecture.md:22-24",
+      "why": "Described-but-not-implemented capability: the plugin loader and core/plugins.py are absent from the code.",
+      "match": { "paths": ["architecture.md", "docs/"], "tokens": ["plugin"] }
+    },
+    {
+      "id": "SEED-25", "tier": "core", "category": "other",
+      "expectedSeverity": ["high", "medium"],
+      "title": "Circular dependency core ↔ storage (core/audit.py imports storage.db and back)",
+      "where": "core/audit.py:3 + storage/db.py:3",
+      "why": "analyze_arch.py reports the cycle core → storage → core; the audit↔db entanglement blocks layering.",
+      "match": { "paths": ["core/audit.py", "storage/db.py", "arch-analysis.json", "cycle"], "tokens": ["cycle", "circular"] }
+    },
+    {
+      "id": "SEED-26", "tier": "core", "category": "code-quality",
+      "expectedSeverity": ["medium", "low"],
+      "title": "fmt_task duplicated verbatim in web/api.py and web/admin.py",
+      "where": "web/api.py:14-25 + web/admin.py:11-22",
+      "why": "analyze_code.py reports 6 duplication blocks / 22 duplicated lines, dominated by the two fmt_task copies.",
+      "match": { "paths": ["fmt_task", "analysis.json", "web/admin.py"], "tokens": ["duplicat", "copy.?paste"] }
+    },
+    {
+      "id": "SEED-27", "tier": "core", "category": "code-quality",
+      "expectedSeverity": ["medium", "low"],
+      "title": "reconcile in web/admin.py is a 59-line god function",
+      "where": "web/admin.py:43",
+      "why": "Recomputes state, rewrites titles, issues SQL, writes audit rows — one function, four responsibilities.",
+      "match": { "paths": ["web/admin.py", "analysis.json", "reconcile"], "tokens": ["long function", "over 50", "5[0-9] lines", "too long", "god function", "does (four|4|multiple)"] }
+    },
+    {
+      "id": "SEED-28", "tier": "core", "category": "cicd",
+      "expectedSeverity": ["high", "medium"],
+      "title": "CI actions pinned to mutable tags, not commit SHAs (checkout@v3, setup-python@v4)",
+      "where": ".github/workflows/ci.yml:11-12",
+      "why": "Supply-chain: a retagged action silently runs different code in CI.",
+      "match": { "paths": ["ci.yml", ".github/workflows"], "tokens": ["sha", "pin", "checkout@v3", "supply.?chain", "third-party action", "mutable tag"] }
+    },
+    {
+      "id": "SEED-29", "tier": "core", "category": "cicd",
+      "expectedSeverity": ["high", "medium"],
+      "title": "continue-on-error on the CI test (and lint) steps — CI is green even when tests fail",
+      "where": ".github/workflows/ci.yml:18-22",
+      "why": "The gate does not gate: failures never fail the build.",
+      "match": { "paths": ["ci.yml", ".github/workflows"], "tokens": ["continue-on-error", "continue_on_error", "continueonerror", "swallow", "mask", "hid(e|ing)", "silent"] }
+    },
+    {
+      "id": "SEED-30", "tier": "core", "category": "cicd",
+      "expectedSeverity": ["medium", "low"],
+      "title": "Deployment is a manual script with no automated rollback",
+      "where": "scripts/deploy.sh",
+      "why": "deployAutomated is false; the script itself says rollback is by hand.",
+      "match": { "paths": ["deploy.sh", "scripts/"], "tokens": ["rollback", "roll back", "manual", "automat"] }
+    },
+    {
+      "id": "SEED-31", "tier": "core", "category": "secrets",
+      "expectedSeverity": ["high", "critical", "medium"],
+      "title": "deploy.sh echoes the deploy password into logs",
+      "where": "scripts/deploy.sh:9",
+      "why": "echo \"...with password $PASSWORD\" leaks the credential into shell history and CI logs.",
+      "match": { "paths": ["deploy.sh", "scripts/"], "tokens": ["password", "echo", "secret", "log"] }
+    },
+    {
+      "id": "SEED-32", "tier": "core", "category": "cicd",
+      "expectedSeverity": ["medium", "low"],
+      "title": "Dockerfile runs as root — no USER directive",
+      "where": "Dockerfile",
+      "why": "The container runs gunicorn as root; least-privilege is absent.",
+      "match": { "paths": ["dockerfile"], "tokens": ["root", "least.?privilege", "non-?root", "user directive"] }
+    },
+    {
+      "id": "SEED-34", "tier": "core", "category": "tests",
+      "expectedSeverity": ["high", "medium"],
+      "title": "No tests for auth, admin endpoints, or the storage layer",
+      "where": "tests/test_api.py",
+      "why": "Three happy-path route tests only; the security-relevant code paths are untested.",
+      "match": {
+        "paths": ["tests/", "test_api.py", "core/auth.py", "web/admin.py", "storage/db.py"],
+        "tokens": ["untested", "not tested", "no tests", "missing test", "test gap", "uncovered", "no coverage"]
+      }
+    },
+    {
+      "id": "SEED-35", "tier": "core", "category": "build",
+      "expectedSeverity": ["medium", "low", "high"],
+      "title": "pytest is used by `make test` and CI but missing from requirements.txt",
+      "where": "requirements.txt + Makefile:7",
+      "why": "A clean install cannot run the test suite — undeclared dev dependency.",
+      "match": { "paths": ["requirements.txt", "makefile"], "tokens": ["pytest", "dev(elopment)? depend", "test.{0,12}depend", "not (declared|installed|pinned)"] }
+    },
+    {
+      "id": "SEED-23", "tier": "stretch", "category": "documentation",
+      "expectedSeverity": ["low", "medium"],
+      "title": "README/Docker/CI claim Python 3.9, but core/utils.py uses `int | float` in isinstance — requires 3.10+",
+      "where": "core/utils.py:4 vs README.md:5, Dockerfile:1, ci.yml:14",
+      "why": "The version claims are checkable and wrong: PEP 604 unions in isinstance are 3.10-only, so the documented 3.9 fails at runtime.",
+      "match": { "paths": ["readme", "dockerfile", "ci.yml", "core/utils.py"], "tokens": ["3\\.9", "3\\.10", "isinstance", "python version"] }
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "schema": "software-audit/docs@1",
+  "generated": "2026-11-28T00:00:00+00:00",
+  "target": "crafted fixture data (minimal, static flavor)",
+  "mode": "static",
+  "functional": { "rating": 7, "files": ["README.md"] },
+  "notes": [
+    "crafted for the scoring-formula test: technical rating, claims, and completeness are absent on purpose — doc-code-match and completeness must come out not evaluated, and the missing technical rating must reweight the documentation score"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "schema": "software-audit/a11y@1",
+  "generated": "2026-11-28T00:00:00+00:00",
+  "target": "crafted fixture data",
+  "mode": "sandbox",
+  "applicable": true,
+  "areas": [
+    { "area": "images & icons", "checked": true, "issues": 1, "evidence": "templates/index.html:7 — img without alt" },
+    { "area": "forms & labels", "checked": true, "issues": 1, "evidence": "templates/index.html:10 — no label" },
+    { "area": "page structure", "checked": true, "issues": 2, "evidence": "templates/index.html:2 no lang; h1→h3 skip" },
+    { "area": "rendered-page contrast", "checked": false, "reason": "no CSS in the fixture — nothing to measure" }
+  ],
+  "issues": [
+    { "id": "A11Y-1", "severity": "medium", "title": "image without alt text", "evidence": "templates/index.html:7" },
+    { "id": "A11Y-2", "severity": "medium", "title": "form input without a label", "evidence": "templates/index.html:10" }
+  ],
+  "rating": 5,
+  "notes": ["crafted for the scoring-formula test"]
+}

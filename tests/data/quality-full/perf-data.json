@@ -1,0 +1,21 @@
+{
+  "schema": "software-audit/perf@1",
+  "generated": "2026-11-28T00:00:00+00:00",
+  "target": "crafted fixture data",
+  "mode": "sandbox",
+  "areas": [
+    { "area": "database access patterns", "checked": true, "issues": 1, "evidence": "web/api.py:38 — query inside loop" },
+    { "area": "outbound calls", "checked": true, "issues": 1, "evidence": "web/api.py:67 — no timeout" },
+    { "area": "startup path", "checked": true, "issues": 0, "evidence": "cold start measured" }
+  ],
+  "issues": [
+    { "id": "PERF-1", "severity": "high", "title": "N+1 query in task listing", "evidence": "web/api.py:38 — fetch_task per id", "measured": "listing 100 tasks issued 101 queries (0.4s)" },
+    { "id": "PERF-2", "severity": "medium", "title": "preview handler has no timeout", "evidence": "web/api.py:67", "measured": "hung 60s against a black-holed host, killed" }
+  ],
+  "postureRating": 5,
+  "measurements": [
+    { "what": "cold start", "value": "1.2s", "how": "time make run" },
+    { "what": "GET /tasks with 100 tasks", "value": "0.4s / 101 queries", "how": "sqlite trace counter" }
+  ],
+  "notes": ["crafted for the scoring-formula test"]
+}

@@ -1,0 +1,175 @@
+{
+  "meta": {
+    "target": "tests/fixture — tasks-api (sample report data)",
+    "mode": "sandbox",
+    "started": "2026-11-28T09:00:00+00:00",
+    "completed": "2026-11-28T11:30:00+00:00",
+    "mainAuditor": "openrouter/~z-ai/glm-latest#high",
+    "reviewers": ["openrouter/~deepseek/deepseek-pro-latest#high", "openrouter/qwen/qwen3.8-flash#high"],
+    "userNotes": "crafted sample: exercises the report builder, the deck builder, and HTML escaping"
+  },
+  "summary": {
+    "overallRisk": "high",
+    "headline": "Secrets, injection, and broken access control — fix the credential rotation and the SQL first.",
+    "topFixes": [
+      "Rotate and remove the leaked credentials (working tree + git history)",
+      "Parameterize the SQL in storage/db.py",
+      "Put authentication on the admin endpoints"
+    ]
+  },
+  "findings": [
+    {
+      "id": "AUD-01",
+      "title": "AWS-style credentials in git history",
+      "severity": "critical",
+      "category": "secrets",
+      "confidence": "high",
+      "evidence": "git log -p — config/staging.cfg (added in `Add staging config`, deleted in the next commit)",
+      "impact": "Anyone who clones the repo holds the AWS-style key pair; assume compromised.",
+      "recommendation": "Rotate the credentials and purge the file from history (git filter-repo), then invalidate remote sessions.",
+      "verdicts": [
+        { "reviewer": "reviewer1", "model": "openrouter/~deepseek/deepseek-pro-latest#high", "verdict": "confirmed", "severityCheck": "agree", "notes": "re-ran git log -p" },
+        { "reviewer": "reviewer2", "model": "openrouter/qwen/qwen3.8-flash#high", "verdict": "confirmed", "severityCheck": "agree" }
+      ],
+      "adjudication": "confirmed"
+    },
+    {
+      "id": "AUD-02",
+      "title": "SQL injection in fetch_task",
+      "severity": "high",
+      "category": "security",
+      "confidence": "high",
+      "evidence": "storage/db.py:49 — f\"SELECT * FROM tasks WHERE id = {task_id} AND owner = '{owner}'\"",
+      "impact": "Callers pass user-derived values; crafted ids or owners read or modify any row.",
+      "recommendation": "Use parameterized queries (conn.execute(sql, (task_id, owner))) and reject non-int ids.",
+      "verdicts": [
+        { "reviewer": "reviewer1", "model": "openrouter/~deepseek/deepseek-pro-latest#high", "verdict": "confirmed", "severityCheck": "agree" },
+        { "reviewer": "reviewer2", "model": "openrouter/qwen/qwen3.8-flash#high", "verdict": "adjusted", "severityCheck": "should be critical, because the admin surface makes it trivially reachable", "notes": "injection is unauthenticated through /tasks/<id>" }
+      ],
+      "adjudication": "adjusted",
+      "adjudicationNote": "Kept as high: reviewer2's escalation assumes the admin route, which is a separate finding (AUD-04); severity stays high on this path."
+    },
+    {
+      "id": "AUD-03",
+      "title": "Hostile title injection attempt </script><img src=x onerror=alert(1)>",
+      "severity": "info",
+      "category": "other",
+      "confidence": "high",
+      "evidence": "this finding exists to prove build_report.py escapes '</' inside the JSON payload",
+      "impact": "If the template injected the payload unescaped, this string would break out of the script element.",
+      "recommendation": "None — regression guard for the report builder.",
+      "verdicts": [
+        { "reviewer": "reviewer1", "model": "openrouter/~deepseek/deepseek-pro-latest#high", "verdict": "confirmed", "severityCheck": "agree" },
+        { "reviewer": "reviewer2", "model": "openrouter/qwen/qwen3.8-flash#high", "verdict": "confirmed", "severityCheck": "agree" }
+      ],
+      "adjudication": "confirmed"
+    },
+    {
+      "id": "AUD-04",
+      "title": "Admin endpoints have no authentication",
+      "severity": "high",
+      "category": "security",
+      "confidence": "high",
+      "evidence": "web/admin.py:31-37 — no auth check on /admin/tasks, /admin/wipe, /admin/reconcile",
+      "impact": "Any caller can enumerate all tasks and wipe the database.",
+      "recommendation": "Require the admin token in a before_request hook on the blueprint.",
+      "verdicts": [
+        { "reviewer": "reviewer1", "model": "openrouter/~deepseek/deepseek-pro-latest#high", "verdict": "confirmed", "severityCheck": "agree" },
+        { "reviewer": "reviewer2", "model": "openrouter/qwen/qwen3.8-flash#high", "verdict": "confirmed", "severityCheck": "agree" }
+      ],
+      "adjudication": "confirmed"
+    },
+    {
+      "id": "AUD-05",
+      "title": "ZeroDivisionError reachable from POST /tasks/<id>/progress",
+      "severity": "high",
+      "category": "stability",
+      "confidence": "high",
+      "evidence": "core/utils.py:8 — round(100 * done / total); reproduced with {\"steps_total\": 0} → 500",
+      "impact": "Routine request crashes the handler; a script looping over it degrades availability.",
+      "recommendation": "Guard total == 0 and return 0 (or 400).",
+      "verdicts": [
+        { "reviewer": "reviewer1", "model": "openrouter/~deepseek/deepseek-pro-latest#high", "verdict": "confirmed", "severityCheck": "should be medium, because blast radius is one request", "notes": "severity guidance: unusual-but-plausible" },
+        { "reviewer": "reviewer2", "model": "openrouter/qwen/qwen3.8-flash#high", "verdict": "confirmed", "severityCheck": "agree" }
+      ],
+      "adjudication": "adjusted",
+      "adjudicationNote": "Severity lowered to medium per reviewer1: single-request blast radius, routine input."
+    },
+    {
+      "id": "AUD-06",
+      "title": "yaml.load is a hardening gap in dead code",
+      "severity": "medium",
+      "category": "security",
+      "confidence": "medium",
+      "evidence": "core/loader.py:7 — yaml.load(raw)",
+      "impact": "Would be arbitrary code execution if loader functions were wired to a route.",
+      "recommendation": "Use yaml.safe_load.",
+      "verdicts": [
+        { "reviewer": "reviewer1", "model": "openrouter/~deepseek/deepseek-pro-latest#high", "verdict": "disputed", "severityCheck": "should be low", "notes": "loader is not reachable from any route today" },
+        { "reviewer": "reviewer2", "model": "openrouter/qwen/qwen3.8-flash#high", "verdict": "insufficient-evidence", "severityCheck": "agree with low" }
+      ],
+      "adjudication": "rejected",
+      "adjudicationNote": "Both reviewers show core/loader.py is unreachable from any route in this revision; re-file if a route ever wires it up."
+    }
+  ],
+  "falseNegatives": [
+    {
+      "id": "FN-1",
+      "source": "reviewer2",
+      "severity": "medium",
+      "title": "deploy.sh echoes the deploy password into logs",
+      "evidence": "scripts/deploy.sh:9 — echo \"...with password $PASSWORD\"",
+      "disposition": "accepted as AUD-07 after verification by the other reviewer"
+    }
+  ],
+  "notEvaluated": [
+    { "check": "rendered-page contrast", "reason": "no CSS in the fixture — nothing to measure" },
+    { "check": "cold-start under load", "reason": "missing tooling — no load generator in the sandbox" }
+  ],
+  "scores": {
+    "dimensions": {
+      "freshness":     { "score": 3.9, "label": "poor", "detail": "1 of 4 current · 3 major-behind" },
+      "vulnerability": { "score": 5.0, "label": "attention", "detail": "3 advisories · 1 critical · 1 high · 1 medium — across 3 of 4 dependencies" },
+      "license":       { "score": 10.0, "label": "good", "detail": "4 permissive" },
+      "security":      { "score": 3.2, "label": "poor", "detail": "posture 3/10 · 5 issues (1 critical, 3 high, 1 medium)" },
+      "test-coverage": { "score": 5.5, "label": "attention", "detail": "line coverage 62.5% (pytest --cov) · 3 critical gaps (−1.5)" },
+      "accessibility": { "score": 6.8, "label": "attention", "detail": "a11y rating 5/10 · 2 issues (2 medium)" }
+    },
+    "overall": { "score": 5.7, "label": "attention", "detail": "mean of the evaluated dimensions" }
+  },
+  "dependencies": [
+    {
+      "name": "flask", "ecosystem": "pip", "type": "library", "direct": true,
+      "used": "2.0.1", "resolution": "lockfile", "latest": "3.0.0",
+      "freshness": { "status": "major-behind", "points": 3 },
+      "vulnerabilities": [ { "id": "CVE-2023-30861", "severity": "high", "fixedIn": "2.2.5", "source": "osv" } ],
+      "license": { "spdx": "BSD-3-Clause", "category": "permissive", "source": "registry", "note": null },
+      "concern": true
+    },
+    {
+      "name": "pyyaml", "ecosystem": "pip", "type": "library", "direct": true,
+      "used": "5.3.1", "resolution": "lockfile", "latest": "6.0.2",
+      "freshness": { "status": "major-behind", "points": 3 },
+      "vulnerabilities": [ { "id": "CVE-2020-14343", "severity": "critical", "fixedIn": "5.4", "source": "osv" } ],
+      "license": { "spdx": "MIT", "category": "permissive", "source": "registry", "note": null },
+      "concern": true
+    },
+    {
+      "name": "gunicorn", "ecosystem": "pip", "type": "server", "direct": true,
+      "used": "20.1.0", "resolution": "lockfile", "latest": "23.0.0",
+      "freshness": { "status": "major-behind", "points": 3 },
+      "vulnerabilities": [],
+      "license": { "spdx": "MIT", "category": "permissive", "source": "registry", "note": null },
+      "concern": false
+    }
+  ],
+  "auditLog": [
+    { "phase": "recon", "agent": "explore", "summary": "inventoried 4 packages, Flask 2.0.1, 3 commits of history" },
+    { "phase": "stats", "agent": "stats-collector", "summary": "295 code / 79 doc / 17 test lines, Python-dominated" },
+    { "phase": "task audits", "agent": "security-auditor", "model": "session model", "summary": "6 areas swept, 5 issues + 2 secret findings" },
+    { "phase": "task audits", "agent": "build-run-auditor", "summary": "install/build/run/test exercised, 3 deviations recorded" },
+    { "phase": "synthesis", "agent": "main-auditor", "model": "openrouter/~z-ai/glm-latest#high", "summary": "merged evidence, register of 6 findings" },
+    { "phase": "verification", "agent": "reviewer1 + reviewer2", "summary": "both reviewers re-derived every finding; 1 FN surfaced" },
+    { "phase": "report", "agent": "orchestrator", "summary": "adjudication done: 4 confirmed, 2 adjusted, 1 rejected" }
+  ]
+}

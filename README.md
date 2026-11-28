@@ -53,6 +53,7 @@ is a genuine second opinion, not an echo.
 ```
 software_audit/
 ├── README.md                              ← you are here
+├── tests/                                 ← end-to-end fixture + regression suite (tests/README.md)
 └── .opencode/
     ├── agents/                            ← the subagents
     │   ├── main-auditor.md                GLM Latest high — analysis & synthesis
@@ -173,6 +174,12 @@ dimensions plus stability/security findings, all through the dual-review adjudic
   `presentation-executive.md` (management — key findings) and
   `presentation-technical.md` (technical leadership — depth), generated from
   `report-data.json` like every other report; rendering via marp-cli is sandbox-only
+- ✅ End-to-end test fixture — `tests/`: a deliberately flawed sample repo
+  (`tests/fixture`, ~33 planted issues incl. secrets in git history), a
+  deterministic 13-test regression suite over every script with hand-verified
+  golden values (`python3 tests/run_tests.py`), crafted data covering every
+  scoring branch, and a ground-truth grader that scores live audits of the
+  fixture by recall (`tests/grade_report.py`) — see `tests/README.md`
 
 The finding and verdict formats are defined both in
 `references/orchestration.md` (canonical) and in the agent system prompts — keep them in

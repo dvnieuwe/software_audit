@@ -1,0 +1,24 @@
+{
+  "schema": "software-audit/docs@1",
+  "generated": "2026-11-28T00:00:00+00:00",
+  "target": "crafted fixture data",
+  "mode": "sandbox",
+  "functional": { "rating": 6, "files": ["README.md"] },
+  "technical": { "rating": 4, "files": ["docs/architecture.md"] },
+  "claims": {
+    "checked": 10,
+    "matching": 8,
+    "mismatches": [
+      { "claim": "python run.py", "location": "README.md:17", "actual": "run.py does not exist", "severity": "major" },
+      { "claim": "suite covers 80% of the codebase", "location": "README.md:25", "actual": "three happy-path tests over ~234 LOC", "severity": "major" }
+    ]
+  },
+  "completeness": {
+    "described": 8,
+    "implemented": 5,
+    "undocumentedImplemented": [
+      { "name": "link preview", "evidence": "web/api.py:64" }
+    ]
+  },
+  "notes": ["crafted for the scoring-formula test"]
+}

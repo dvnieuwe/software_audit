@@ -1,0 +1,20 @@
+{
+  "schema": "software-audit/stats@1",
+  "generated": "2026-11-28T00:00:00+00:00",
+  "root": "tests/fixture",
+  "project": { "size_bytes": 41000, "file_count": 20 },
+  "analyzed": { "size_bytes": 38000, "file_count": 18, "skipped": {} },
+  "totals": { "lines_code": 295, "lines_doc": 79, "lines_test": 17, "lines_blank": 113, "lines_all": 504 },
+  "ratios": { "test_to_code": 0.0576, "doc_to_code": 0.2678, "avg_loc_per_analyzed_file": 14.9 },
+  "languages": [
+    { "language": "Python", "files": 13, "code": 234, "doc": 46, "test": 17, "blank": 90, "bytes": 26000 },
+    { "language": "YAML", "files": 1, "code": 21, "doc": 0, "test": 0, "blank": 4, "bytes": 500 },
+    { "language": "HTML", "files": 1, "code": 16, "doc": 0, "test": 0, "blank": 2, "bytes": 400 }
+  ],
+  "top_files_by_code": [
+    { "path": "web/admin.py", "code": 88 },
+    { "path": "web/api.py", "code": 55 },
+    { "path": "storage/db.py", "code": 40 }
+  ],
+  "notes": []
+}

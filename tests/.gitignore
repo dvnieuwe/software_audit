@@ -1,0 +1,3 @@
+# materialized fixture copies (git repos) — never commit these
+fixture-repo/
+__pycache__/

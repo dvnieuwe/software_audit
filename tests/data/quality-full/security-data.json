@@ -1,0 +1,23 @@
+{
+  "schema": "software-audit/security@1",
+  "generated": "2026-11-28T00:00:00+00:00",
+  "target": "crafted fixture data",
+  "mode": "sandbox",
+  "areas": [
+    { "area": "secrets", "checked": true, "issues": 3, "evidence": "core/config.py:5" },
+    { "area": "git history", "checked": true, "issues": 1, "evidence": "config/staging.cfg (deleted, in history)" },
+    { "area": "auth & sessions", "checked": true, "issues": 2, "evidence": "core/auth.py:9" },
+    { "area": "injection surfaces", "checked": true, "issues": 2, "evidence": "storage/db.py:49" },
+    { "area": "crypto", "checked": true, "issues": 1, "evidence": "web/api.py:67 — verify=False" },
+    { "area": "configuration", "checked": true, "issues": 1, "evidence": "web/app.py:24 — debug on 0.0.0.0" }
+  ],
+  "issues": [
+    { "id": "SEC-1", "severity": "critical", "title": "AWS-style key in git history", "evidence": "config/staging.cfg (deleted)", "redactedPrefix": "AKIA", "alsoFinding": "AUD-02" },
+    { "id": "SEC-2", "severity": "critical", "title": "hardcoded SECRET_KEY and ADMIN_TOKEN", "evidence": "core/config.py:5-6" },
+    { "id": "SEC-3", "severity": "high", "title": "SQL injection in fetch_task", "evidence": "storage/db.py:49" },
+    { "id": "SEC-4", "severity": "high", "title": "unsafe yaml.load", "evidence": "core/loader.py:7" },
+    { "id": "SEC-5", "severity": "high", "title": "admin endpoints without auth", "evidence": "web/admin.py:31" }
+  ],
+  "postureRating": 3,
+  "notes": ["crafted for the scoring-formula test"]
+}

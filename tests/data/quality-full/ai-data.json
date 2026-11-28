@@ -1,0 +1,21 @@
+{
+  "schema": "software-audit/ai@1",
+  "generated": "2026-11-28T00:00:00+00:00",
+  "target": "crafted fixture data",
+  "mode": "sandbox",
+  "core": [
+    { "name": "agent instructions file", "present": false, "evidence": "no AGENTS.md/CLAUDE.md" },
+    { "name": "agent skills or commands", "present": false, "evidence": "no .opencode/ or .claude/" },
+    { "name": "LLM-navigable docs", "present": false, "evidence": "README only, no docs index" },
+    { "name": "deterministic task entry points", "present": true, "evidence": "Makefile with install/run/test" },
+    { "name": "discoverable structure", "present": true, "evidence": "core/ web/ storage/ layout is conventional" },
+    { "name": "instrumentation for agents", "present": false, "evidence": "no MCP servers, no hooks, no lint config" }
+  ],
+  "nice": [
+    { "name": "ADRs/design docs", "present": false, "evidence": "no docs/adr" },
+    { "name": "examples directory", "present": false, "evidence": "none" },
+    { "name": "comments explaining why", "present": true, "evidence": "storage/db.py docstrings explain the one-connection choice" },
+    { "name": ".editorconfig / tool configs", "present": false, "evidence": "none" }
+  ],
+  "notes": ["crafted for the scoring-formula test"]
+}

@@ -1,0 +1,19 @@
+{
+  "schema": "software-audit/build@1",
+  "generated": "2026-11-28T00:00:00+00:00",
+  "target": "crafted fixture data",
+  "mode": "sandbox",
+  "instructions": { "sources": ["README.md:12", "Makefile"] },
+  "stages": {
+    "install": { "attempted": true, "result": "success", "followed": "pip install -r requirements.txt", "seconds": 42, "notes": "clean venv" },
+    "build": { "attempted": true, "result": "success", "followed": "python -m compileall core web storage", "seconds": 3 },
+    "run": { "attempted": true, "result": "partial", "followed": "python run.py", "evidence": "README.md:17 — run.py missing; `make run` worked instead", "notes": "dev server starts" },
+    "test": { "attempted": true, "result": "success", "followed": "make test", "passed": 3, "failed": 0, "skipped": 0, "coveragePct": 62.5, "coverageTool": "pytest-cov" }
+  },
+  "deviations": [
+    { "stage": "install", "kind": "missing-prerequisite", "what": "pytest needed for `make test` but is not in requirements.txt", "evidence": "Makefile:7 runs python -m pytest", "fix": "pip install pytest" },
+    { "stage": "install", "kind": "extra-install", "what": "pytest had to be installed outside the documented install step", "evidence": "README install section lists only -r requirements.txt", "fix": "pip install pytest" },
+    { "stage": "run", "kind": "ambiguity", "what": "README run command references a non-existent file; the Makefile was the working alternative", "evidence": "README.md:17 vs Makefile:5", "fix": "used make run" }
+  ],
+  "notes": ["crafted for the scoring-formula test"]
+}

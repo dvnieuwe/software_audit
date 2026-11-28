@@ -1,0 +1,28 @@
+{
+  "schema": "software-audit/quality@1",
+  "generated": "2026-11-28T00:00:00+00:00",
+  "target": "crafted fixture data",
+  "mode": "sandbox",
+  "functions": { "total": 40, "long": 6, "threshold": 50 },
+  "duplication": { "linesInvolved": 900, "codeLines": 12000 },
+  "qualityRating": 5,
+  "qualityNotes": ["six functions over 50 lines", "900 duplicated lines, mostly fmt_task copies"],
+  "patterns": {
+    "assessed": true,
+    "used": [
+      { "name": "blueprint", "where": "web/api.py:10", "appropriate": true },
+      { "name": "application factory", "where": "web/app.py:10", "appropriate": true },
+      { "name": "module-per-layer", "where": "core/storage/web", "appropriate": true }
+    ],
+    "anti": [
+      { "name": "god function", "where": "web/admin.py:43", "severity": "major", "note": "reconcile does four jobs" },
+      { "name": "copy-paste helper", "where": "web/api.py:14 + web/admin.py:11", "severity": "moderate", "note": "fmt_task duplicated" }
+    ],
+    "missing": [
+      { "name": "input validation layer", "why": "handlers trust request bodies", "severity": "moderate" },
+      { "name": "error handler", "why": "no @app.errorhandler anywhere", "severity": "minor" },
+      { "name": "connection pooling", "why": "one connection per query", "severity": "minor" }
+    ]
+  },
+  "notes": ["crafted for the scoring-formula test"]
+}

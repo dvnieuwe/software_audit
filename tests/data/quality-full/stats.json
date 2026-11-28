@@ -1,0 +1,14 @@
+{
+  "schema": "software-audit/stats@1",
+  "generated": "2026-11-28T00:00:00+00:00",
+  "root": "crafted fixture data",
+  "project": { "size_bytes": 100000, "file_count": 30 },
+  "analyzed": { "size_bytes": 90000, "file_count": 28, "skipped": {} },
+  "totals": { "lines_code": 1200, "lines_doc": 240, "lines_test": 180, "lines_blank": 300, "lines_all": 1920 },
+  "ratios": { "test_to_code": 0.15, "doc_to_code": 0.2, "avg_loc_per_analyzed_file": 49.3 },
+  "languages": [
+    { "language": "Python", "files": 20, "code": 1000, "doc": 200, "test": 180, "blank": 250, "bytes": 80000 }
+  ],
+  "top_files_by_code": [],
+  "notes": []
+}

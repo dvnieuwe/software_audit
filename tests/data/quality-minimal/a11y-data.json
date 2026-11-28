@@ -1,0 +1,6 @@
+{
+  "schema": "software-audit/a11y@1",
+  "applicable": false,
+  "reason": "CLI tool — no user interface",
+  "notes": []
+}

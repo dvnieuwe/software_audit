@@ -1,0 +1,15 @@
+{
+  "schema": "software-audit/tests@1",
+  "generated": "2026-11-28T00:00:00+00:00",
+  "target": "crafted fixture data",
+  "mode": "sandbox",
+  "coverage": { "pct": 62.5, "tool": "pytest --cov", "captured": "TOTAL ... 62%" },
+  "criticalGaps": [
+    { "area": "auth token verification", "evidence": "core/auth.py:24 — no test touches verify_token", "why": "security-sensitive path" },
+    { "area": "admin endpoints", "evidence": "web/admin.py — zero tests", "why": "access-control surface" },
+    { "area": "storage layer", "evidence": "storage/db.py — zero tests", "why": "all persistence goes through it" }
+  ],
+  "testQualityRating": 4,
+  "suite": { "passed": 3, "failed": 0, "skipped": 0 },
+  "notes": ["crafted for the scoring-formula test"]
+}

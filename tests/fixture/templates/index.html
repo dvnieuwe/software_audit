@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>tasks</title>
+</head>
+<body>
+  <h1>Task manager</h1>
+  <img src="/static/logo.png">
+  <p>{{ tasks|length }} tasks</p>
+  <form action="/tasks/new" method="post">
+    <input type="text" name="title">
+    <input type="submit" value="Add">
+  </form>
+  <h3>Recent</h3>
+</body>
+</html>

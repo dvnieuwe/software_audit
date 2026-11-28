@@ -1,0 +1,117 @@
+# Tests — end-to-end fixture for the software-audit skill
+
+A small, deliberately flawed sample repo (**tasks-api**) plus the harness to
+exercise the whole skill against it. Two layers, one fixture:
+
+1. **Deterministic regression suite** — no LLM, no network, ~5 seconds:
+
+   ```bash
+   python3 tests/run_tests.py
+   ```
+
+   Runs every script of the skill against the fixture or against crafted
+   agent-data files and compares the results to golden values
+   (`tests/expected/values.json`). Catches regressions in any formula,
+   script, template, or schema before a real audit does.
+
+2. **Live-audit benchmark** — the real thing, with the LLM agent fleet.
+   The fixture has ~33 planted issues (`tests/expected-findings.json`);
+   a good audit finds them. Run the skill against the fixture, then grade
+   the finished report to get a recall score:
+
+   ```bash
+   python3 tests/run_tests.py --materialize          # → tests/fixture-repo
+   # …run the software-audit skill against tests/fixture-repo (ask to
+   #    "audit tests/fixture-repo", answer the startup questions)…
+   python3 tests/grade_report.py audit-report/report-data.json
+   ```
+
+## Layout
+
+```
+tests/
+├── run_tests.py             the runner (deterministic suite + materializer)
+├── grade_report.py          grades a finished audit against the ground truth
+├── expected-findings.json   the ground truth: every planted issue + matchers
+├── expected/values.json     golden values (regenerate with --update)
+├── conftest.py              keeps pytest out of the fixture sample repo
+├── fixture/                 the tasks-api sample repo (audit target)
+│   ├── core/  storage/  web/   seeded flaws: secrets, md5, alg=none, SQLi,
+│   │                            yaml.load, div-by-zero, recursion, N+1, …
+│   ├── templates/index.html     seeded a11y failures (no alt/label/lang)
+│   ├── tests/test_api.py        3 happy-path tests, security paths untested
+│   ├── docs/, README.md         seeded doc mismatches (run.py, 80%, plugins)
+│   ├── .github/workflows/ci.yml seeded CI flaws (tag pins, continue-on-error)
+│   ├── Dockerfile, deploy.sh    runs-as-root, password echoed to logs
+│   └── requirements.txt         flask 2.0.1, PyYAML 5.3.1 (real CVEs)
+└── data/                    crafted agent-data files (what the LLM agents
+    ├── deps-data.json          would have written) — every scoring branch
+    ├── quality-full/           all 10 quality data files (sandbox flavor)
+    ├── quality-minimal/        static flavor: missing files, a11y n/a
+    └── sample-report/          a complete phase-5 report-data.json + stats
+```
+
+The fixture's git history is **materialized** by the runner (3 commits:
+initial import → add `config/staging.cfg` with an AWS-style key → remove it),
+so the deleted-secret-in-history seed is reproducible byte-for-byte and the
+repo itself stays untracked. The credentials are the documented AWS example
+keys — fake, but pattern-real.
+
+## What the deterministic suite covers
+
+| Test | What it pins down |
+| --- | --- |
+| `layout-detection` | `detect_layout.py`: single-repo, monorepo (workspaces), multi-repo, snapshot-without-git note |
+| `stats-baseline` | `collect_stats.py` totals, ratios, per-language lines, top files |
+| `code-metrics` | `analyze_code.py`: the 59-line `reconcile` function, `fmt_task` duplication (6 blocks / 22 lines) |
+| `arch-graph` | `analyze_arch.py`: 4 modules, the core↔storage cycle, fan-in hotspots, external imports |
+| `deps-scoring` | `score_dependencies.py`: every freshness status, the −6/dep advisory cap, all license categories, weak-copyleft-with-note concern, unknown-severity advisory, computed notes |
+| `quality-scoring-full` | `score_quality.py` with all data files: 13 dimension scores + overall, hand-verified against the documented formulas |
+| `quality-scoring-minimal` | missing-file → *not evaluated* notes, not-applicable a11y, weighted-reweight path (technical rating absent), overall = mean of the evaluated only |
+| `git-history` | 3 commits, the deleted secret findable in `git log -p`, absent from the working tree |
+| `seed-inventory` | every planted issue still exists in the fixture (guards against accidental edits) |
+| `report-build` | `build_report.py`: marker injection, `</` escaping of hostile titles (no script-tag breakout), data strings present |
+| `deck-build` | `build_deck.py`: MARP frontmatter, slide-count bands, rejected-findings / false-negatives / scorecard sections, numbers from `stats.json` |
+| `grader-selftest` | `grade_report.py` catches the seeds it must, flags severity misses, and reports misses honestly |
+| `schema-checks` | crafted data and the sample report-data validate against the documented shapes (incl. the adjudicationNote-required rule) |
+
+Filter with `-k <substring>`, list with `--list`.
+
+## Updating the golden values
+
+When you intentionally change a script, the template, or the fixture:
+
+```bash
+python3 tests/run_tests.py --update    # regenerate expected/values.json
+git diff tests/expected/values.json     # review every changed number by hand
+python3 tests/run_tests.py             # verify green
+```
+
+`--update` refuses to run with a `-k` filter (a partial golden file would
+silently drop sections). The golden values were hand-verified against the
+formulas in `references/deps.md` and `references/quality.md` when first
+captured — keep that bar when regenerating.
+
+## Adding a new seed
+
+1. Plant the issue in `tests/fixture/` (keep it greppable).
+2. Add a `SEED-xx` entry to `tests/expected-findings.json` — `paths` are
+   literal substrings, `tokens` are regexes; a finding must match one of
+   each. Choose `tier: "core"` only if a registered agent's brief covers it.
+3. Extend the `SEED_MARKERS` list in `tests/run_tests.py` so the
+   seed-inventory test guards it.
+4. If the change alters deterministic numbers, regenerate the goldens.
+
+## Grading a live audit
+
+`grade_report.py` matches every finding and false negative of the finished
+`report-data.json` against the ground truth and reports:
+
+- per-seed status: caught / caught-severity-off / caught-rejected / missed
+- recall per tier (`core` gates at 75% by default; `stretch` is informational)
+- per-category recall, unmatched findings (for hand review)
+- exit code 1 when core recall is below the gate — usable as a CI check
+
+The grader is deliberately lenient about *wording* (path + topic regex) and
+strict about *presence*: a live audit of the fixture is a benchmark of the
+fleet, not of the grader.

@@ -1,0 +1,22 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions/setup-python@v4
+        with:
+          python-version: "3.9"
+      - name: install
+        run: pip install -r requirements.txt
+      - name: tests
+        run: python -m pytest tests/ -q
+        continue-on-error: true
+      - name: lint
+        run: flake8 core storage web
+        continue-on-error: true
