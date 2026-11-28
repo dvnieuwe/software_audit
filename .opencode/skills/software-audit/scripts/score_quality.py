@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Score the quality audit: documentation, doc-code match, completeness,
 code quality, patterns, test coverage, AI readiness, build & run
-instructions, and CI/CD automation.
+instructions, CI/CD automation, security, performance, architecture,
+and accessibility.
 
 Usage:
     python3 score_quality.py [AUDIT_DIR]
@@ -18,9 +19,12 @@ Reads (each optional — a missing file scores its dimensions *not evaluated*):
     <dir>/build-data.json   sandbox build & run data (build-run-auditor; sandbox mode only)
     <dir>/cicd-data.json    CI/CD & deployment automation data (cicd-auditor)
     <dir>/security-data.json security posture data (security-auditor)
+    <dir>/perf-data.json    performance data (performance-auditor)
+    <dir>/arch-data.json    architecture data (architecture-auditor)
+    <dir>/a11y-data.json    accessibility data (accessibility-auditor; no UI → not evaluated)
 
 Writes:
-    <dir>/quality-scores.json — ten dimensions, 0-10 (10 = best), plus an
+    <dir>/quality-scores.json — thirteen dimensions, 0-10 (10 = best), plus an
     overall score. Same labels as the dependency scores: good (>= 8.5),
     ok (>= 7), attention (>= 5), poor (< 5), not evaluated.
 
@@ -54,12 +58,13 @@ BUILD_PENALTY = {
     "ambiguity": 0.4,              # unclear instruction, had to interpret
 }
 
-# security posture deductions (security-auditor)
-SEC_PENALTY = {
-    "critical": 3.0,   # exploitable secret / auth bypass found
-    "high": 1.5,      # injection surface, weak crypto in use
-    "medium": 0.7,    # risky config, missing hardening
-    "low": 0.3,       # defense-in-depth gap
+# shared issue deductions for posture+issues dimensions
+# (security-auditor, performance-auditor, architecture-auditor, accessibility-auditor)
+ISSUE_PENALTY = {
+    "critical": 3.0,   # exploitable secret / auth bypass / unusable core flow
+    "high": 1.5,      # injection surface, hot-path issue, focus trap
+    "medium": 0.7,    # risky config, god module, systematic label failures
+    "low": 0.3,       # defense-in-depth / hardening gaps
 }
 
 
@@ -421,7 +426,7 @@ def dim_security(security) -> dict:
     penalty = 0.0
     for i in issues:
         sev = str((i or {}).get("severity", "low")).lower()
-        penalty += SEC_PENALTY.get(sev, 0.3)
+        penalty += ISSUE_PENALTY.get(sev, 0.3)
     issue_score = max(2.0, 10.0 - min(penalty, 8.0)) if issues else 10.0
     score = weighted([(0.5, posture), (0.5, issue_score)])
     if score is None:
@@ -446,6 +451,80 @@ def dim_security(security) -> dict:
     return {"score": round1(score), "label": label_for(score), "detail": " · ".join(parts)}
 
 
+def _posture_issues(data, rating_key, rating_label, missing_msg,
+                    applicability_key=None, extra=None) -> dict:
+    """Shared blend for the posture+issues dimensions:
+    0.5 x rating + 0.5 x issue score (10 - min(sum penalties, 8), floor 2)."""
+    if not isinstance(data, dict):
+        return not_eval(missing_msg)
+    if applicability_key is not None and data.get("applicable") is False:
+        reason = data.get("reason") or "not applicable"
+        return not_eval(f"not applicable — {reason}")
+    rating = num(data.get(rating_key))
+    issues = data.get("issues") if isinstance(data.get("issues"), list) else []
+    penalty = 0.0
+    for i in issues:
+        sev = str((i or {}).get("severity", "low")).lower()
+        penalty += ISSUE_PENALTY.get(sev, 0.3)
+    issue_score = max(2.0, 10.0 - min(penalty, 8.0)) if issues else 10.0
+    score = weighted([(0.5, rating), (0.5, issue_score)])
+    if score is None:
+        return not_eval(missing_msg)
+    parts = []
+    if rating is not None:
+        parts.append(f"{rating_label} {rating:g}/10")
+    if issues:
+        counts: dict[str, int] = {}
+        for i in issues:
+            sev = str((i or {}).get("severity", "low")).lower()
+            counts[sev] = counts.get(sev, 0) + 1
+        parts.append(f"{len(issues)} issue" + ("" if len(issues) == 1 else "s") + " ("
+                     + ", ".join(f"{v} {k}" for k, v in sorted(counts.items())) + ")")
+    else:
+        parts.append("no issues recorded")
+    areas = data.get("areas") if isinstance(data.get("areas"), list) else []
+    unchecked = [a.get("area") for a in areas
+                 if isinstance(a, dict) and a.get("checked") is False and a.get("area")]
+    if unchecked:
+        parts.append("unchecked: " + ", ".join(str(u) for u in unchecked))
+    if extra:
+        parts += [p for p in extra if p]
+    return {"score": round1(score), "label": label_for(score), "detail": " · ".join(parts)}
+
+
+def dim_performance(perf) -> dict:
+    if not isinstance(perf, dict):
+        return not_eval("no performance data (performance-auditor did not run)")
+    measurements = perf.get("measurements") if isinstance(perf.get("measurements"), list) else []
+    extra = None
+    if measurements:
+        extra = [f"measured: {len(measurements)} capture" + ("" if len(measurements) == 1 else "s")]
+    dim = _posture_issues(perf, "postureRating", "posture",
+                          "no performance posture data", extra=extra)
+    if measurements:
+        samples = " · ".join(str((m or {}).get("what", "?")) for m in measurements[:3])
+        dim["detail"] += f" ({samples})"
+    return dim
+
+
+def dim_architecture(arch) -> dict:
+    if not isinstance(arch, dict):
+        return not_eval("no architecture data (architecture-auditor did not run)")
+    modules = arch.get("modules") if isinstance(arch.get("modules"), dict) else {}
+    extra = []
+    if modules.get("count") is not None:
+        extra.append(f"{modules['count']} modules"
+                     + (f", {modules['cycles']} cycles" if modules.get("cycles") is not None else ""))
+    return _posture_issues(arch, "rating", "architecture rating",
+                           "no architecture rating data", extra=extra)
+
+
+def dim_accessibility(a11y) -> dict:
+    return _posture_issues(a11y, "rating", "a11y rating",
+                           "no accessibility data (accessibility-auditor did not run)",
+                           applicability_key="applicable")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -466,12 +545,16 @@ def main() -> None:
     build = load_json(audit_dir / "build-data.json")
     cicd = load_json(audit_dir / "cicd-data.json")
     security = load_json(audit_dir / "security-data.json")
+    perf = load_json(audit_dir / "perf-data.json")
+    arch = load_json(audit_dir / "arch-data.json")
+    a11y = load_json(audit_dir / "a11y-data.json")
 
     notes: list[str] = []
     for name, obj in (("docs-data.json", docs), ("quality-data.json", quality),
                       ("tests-data.json", tests), ("ai-data.json", ai),
                       ("build-data.json", build), ("cicd-data.json", cicd),
-                      ("security-data.json", security)):
+                      ("security-data.json", security), ("perf-data.json", perf),
+                      ("arch-data.json", arch), ("a11y-data.json", a11y)):
         if obj is None:
             notes.append(f"{name} missing — its dimensions are not evaluated")
 
@@ -486,6 +569,9 @@ def main() -> None:
         "build-instructions": dim_build_instructions(build),
         "ci-cd": dim_cicd(cicd),
         "security": dim_security(security),
+        "performance": dim_performance(perf),
+        "architecture": dim_architecture(arch),
+        "accessibility": dim_accessibility(a11y),
     }
 
     evaluated = [d["score"] for d in dims.values() if d["score"] is not None]

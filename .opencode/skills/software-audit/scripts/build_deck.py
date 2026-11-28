@@ -44,7 +44,7 @@ DIM_ORDER = [
     "freshness", "vulnerability", "license",
     "documentation", "doc-code-match", "completeness", "code-quality",
     "patterns", "test-coverage", "ai-readiness", "build-instructions",
-    "ci-cd", "security",
+    "ci-cd", "security", "performance", "architecture", "accessibility",
 ]
 DIM_LABEL = {
     "freshness": "Freshness — tools & libraries", "vulnerability": "Vulnerability exposure",
@@ -53,6 +53,7 @@ DIM_LABEL = {
     "code-quality": "Code quality", "patterns": "Design & patterns", "test-coverage": "Test coverage",
     "ai-readiness": "AI readiness", "build-instructions": "Build & run instructions",
     "ci-cd": "CI/CD & deployment automation", "security": "Security posture",
+    "performance": "Performance", "architecture": "Architecture", "accessibility": "Accessibility",
 }
 
 FRONT = "---\nmarp: true\ntheme: default\npaginate: true\nsize: 16:9\n---\n"

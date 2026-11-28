@@ -14,7 +14,13 @@ Phases, subagent registry, and the shared data formats. The orchestrator runs th
 | 5 | Final report | orchestrator (adjudication) + `main-auditor` for disputes | `audit-report/REPORT.md`, `report-data.json`, `REPORT.html`, `presentation-executive.md`, `presentation-technical.md` |
 
 ### Phase 0 — Startup
-Ask the two startup questions (`SKILL.md` Step 0), then write `audit-report/audit-context.md`. Create the `audit-report/` directory tree (`audit-report/evidence/`) before spawning anything.
+Ask the two startup questions (`SKILL.md` Step 0), then **detect the repo layout**: `python3 <skill-dir>/scripts/detect_layout.py <target> --out audit-report/layout.json` (deterministic, read-only, works in static mode). Record the result as the **Layout** line in `audit-report/audit-context.md`.
+
+- `single-repo` → normal flow.
+- `monorepo` → ask the user (only now): whole monorepo as one audit, or specific components?
+- `multi-repo` (subfolders that are each a repo on their own) → ask the user which sub-repos to audit, then run **one full audit pipeline per sub-repo** into `audit-report/<repo-name>/`, **sequentially** (in sandbox mode mandatory — one shared sandbox), and finish with `audit-report/SUMMARY.md`. Full rules: `references/multi-repo.md`.
+
+Then write `audit-report/audit-context.md`. Create the `audit-report/` directory tree (`audit-report/evidence/`) before spawning anything.
 
 ### Phase 1 — Recon & baseline statistics
 Launch both agents **in the same block** — they are independent:
@@ -42,8 +48,11 @@ The **quality audits** produce their own machine-readable data (schemas & formul
 - `crash-hunter` → `crash-data.json` — actively hunts crashes & severe bugs (category `stability`): static crash-path analysis, sandbox hostile-input probing of the built system; **may fan out `general`/`explore` subagents as probe workers** (taxonomy, playbook, protocol: `references/crash-hunting.md`)
 - `cicd-auditor` → `cicd-data.json` — CI/CD & deployment automation: CI pipeline quality (PR gating, supply-chain pins), automated deployment (`automation.deployAutomated`), infrastructure as code (Terraform/Pulumi/K8s/Ansible), container pipeline, release automation
 - `security-auditor` → `security-data.json` — dedicated security posture: secrets (working tree + git history), auth & sessions, injection surfaces, crypto misuse, insecure configuration; never exfiltrates a found secret
+- `performance-auditor` → `perf-data.json` — hot-path analysis (N+1, blocking IO, unbounded work); sandbox adds time-boxed measurements on the built system
+- `architecture-auditor` → `arch-data.json` — runs `scripts/analyze_arch.py` → `arch-analysis.json` (import graph, fan-in/fan-out, cycles), then judges layering, boundaries, coupling, data model
+- `accessibility-auditor` → `a11y-data.json` — WCAG basics on templates/components; `applicable: false` (no UI) → not evaluated
 
-**After all task agents finish**, the orchestrator runs `python3 <skill-dir>/scripts/score_quality.py audit-report` → `audit-report/quality-scores.json` — the ten quality dimensions (documentation, doc-code-match, completeness, code-quality, patterns, test-coverage, ai-readiness, build-instructions, ci-cd, security). One run, single writer, after the data is complete.
+**After all task agents finish**, the orchestrator runs `python3 <skill-dir>/scripts/score_quality.py audit-report` → `audit-report/quality-scores.json` — the thirteen quality dimensions (documentation, doc-code-match, completeness, code-quality, patterns, test-coverage, ai-readiness, build-instructions, ci-cd, security, performance, architecture, accessibility). One run, single writer, after the data is complete.
 
 ### Phase 3 — Synthesis
 `main-auditor` reads all evidence files, cross-cuts them (patterns that only appear across files), hunts false negatives, deduplicates, and writes `audit-report/findings-draft.md` — the single findings register in the standard format.
@@ -87,6 +96,9 @@ Then build the MARP presentation decks (outlines & rules: `references/decks.md`)
 | `crash-hunter` | inherits session model | subagent | **Actively hunts crashes & severe bugs** → `crash-data.json` + findings (`stability`); may fan out `general`/`explore` probe workers (phase 2) | defined |
 | `cicd-auditor` | inherits session model | subagent | CI/CD & deployment automation: CI, CD, IaC, container, release → `cicd-data.json` (phase 2) | defined |
 | `security-auditor` | inherits session model | subagent | Dedicated security posture: secrets, auth, injection, crypto, config → `security-data.json` (phase 2) | defined |
+| `performance-auditor` | inherits session model | subagent | Hot paths & measurements → `perf-data.json` (phase 2) | defined |
+| `architecture-auditor` | inherits session model | subagent | Import graph + structure judgment → `arch-data.json` (phase 2) | defined |
+| `accessibility-auditor` | inherits session model | subagent | WCAG basics on the UI, n/a without UI → `a11y-data.json` (phase 2) | defined |
 
 The fleet is complete — no placeholders remain. New agents are added as `.opencode/agents/<name>.md` and registered here with their model and permissions.
 
@@ -98,7 +110,7 @@ Every candidate finding, in evidence files and in `findings-draft.md`, uses exac
 ## AUD-<nn> — <short title>
 
 - **Severity**: critical | high | medium | low | info
-- **Category**: security | dependencies | code-quality | documentation | tests | licensing | secrets | build | runtime | stability | cicd | ai-readiness | other
+- **Category**: security | dependencies | code-quality | documentation | tests | licensing | secrets | build | runtime | stability | cicd | performance | accessibility | ai-readiness | other
 - **Confidence**: high | medium | low
 - **Evidence**: <path:line, lock-file entry, or captured command + output>
 - **Impact**: <what an attacker/breakage gains, concretely>
@@ -136,7 +148,7 @@ Plus a false-negative section at the end:
 
 ```text
 audit-report/
-├── audit-context.md        # configuration: target, mode, model lineup
+├── audit-context.md        # configuration: target, mode, model lineup, layout
 ├── recon.md                # target inventory (phase 1)
 ├── stats.json              # quantitative baseline (phase 1) — schema: references/stats.md
 ├── stats.md                # human-readable baseline + agent notes (phase 1)
@@ -150,6 +162,11 @@ audit-report/
 ├── crash-data.json          # crash & severe-bug hunt data (phase 2) — schema: references/crash-hunting.md
 ├── cicd-data.json           # CI/CD & deployment automation data (phase 2) — schema: references/quality.md
 ├── security-data.json       # security posture data (phase 2) — schema: references/quality.md
+├── perf-data.json           # performance data (phase 2) — schema: references/quality.md
+├── arch-analysis.json       # import-graph metrics (phase 2) — written by scripts/analyze_arch.py
+├── arch-data.json           # architecture data (phase 2) — schema: references/quality.md
+├── a11y-data.json           # accessibility data (phase 2) — schema: references/quality.md
+├── layout.json              # repo layout detection (phase 0) — written by scripts/detect_layout.py
 ├── tests-data.json         # test coverage data (phase 2) — schema: references/quality.md
 ├── ai-data.json            # AI-readiness data (phase 2) — schema: references/quality.md
 ├── quality-scores.json     # the seven quality scores — written by scripts/score_quality.py

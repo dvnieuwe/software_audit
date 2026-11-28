@@ -16,6 +16,7 @@ Reference files, relative to this skill's directory — read them when you need 
 - `references/orchestration.md` — phases, subagent registry, findings format, verdict format, report layout
 - `references/report-data.md` — schema for `report-data.json`, the structured data behind the interactive HTML report
 - `references/decks.md` — the MARP presentation decks (executive + technical): outlines, generation & rendering rules
+- `references/multi-repo.md` — repo layout: single-repo, monorepo, and multi-repo (a folder of repos) detection and per-case audit flows
 - `references/stats.md` — schema and definitions for `stats.json` / `stats.md`, the quantitative baseline every score is computed against
 - `references/deps.md` — dependency & tooling audit: data schema, license categories, lookup sources, and the three scoring formulas (freshness, vulnerability, license)
 - `references/quality.md` — documentation / build & run / code-quality / tests / AI-readiness / CI-CD / security audits: data schemas, checklists, and the ten quality scoring formulas
@@ -44,14 +45,25 @@ Options:
 1. **Static check** — read-only analysis; no installs, no builds, no execution of the audited software.
 2. **Sandbox audit (build & run)** — the audit may install dependencies, build, run tests, and execute the software inside this sandbox.
 
-## Step 1 — Record the audit context
+## Step 1 — Detect the repo layout, then record the audit context
 
-Before any other work, create `audit-report/audit-context.md` (relative to the session working directory, or wherever the user wants the report):
+Before any other work, run the deterministic layout check:
+
+```
+python3 scripts/detect_layout.py <target> --out audit-report/layout.json
+```
+
+- **single-repo** → proceed normally.
+- **monorepo** → ask the user a follow-up question: audit the whole monorepo, or focus on specific components?
+- **multi-repo** (subfolders that are each a repo on their own) → ask which sub-repos to audit, then run **one full audit pipeline per sub-repo** into `audit-report/<repo-name>/`, **sequentially**, finishing with `audit-report/SUMMARY.md`.
+
+Per-case rules: `references/multi-repo.md`. Then create `audit-report/audit-context.md` (relative to the session working directory, or wherever the user wants the report; in multi-repo audits, one context per sub-repo inside its own `audit-report/<repo-name>/`):
 
 ```markdown
 # Audit context
 
 - **Target**: <paths / repos being audited>
+- **Layout**: single-repo | monorepo | multi-repo
 - **Audit mode**: static | sandbox
 - **Main auditor model**: <model ref + effort>
 - **Reviewer models**: <model refs + efforts>
@@ -80,7 +92,7 @@ Default lineup (exact IDs):
 Follow `references/orchestration.md` for the full phase plan:
 
 1. **Recon & baseline statistics** — launch the built-in `explore` subagent (read-only) to inventory the target: languages, frameworks, entry points, dependency manifests, build system, and the riskiest areas → `audit-report/recon.md`. In the **same block** (they are independent), launch `stats-collector` to quantify the codebase — total size, lines of code / documentation / test, per language → `audit-report/stats.json` + `audit-report/stats.md` (script: `scripts/collect_stats.py`, schema: `references/stats.md`). Every later phase quantifies against this baseline.
-2. **Task audits** — launch the registered task subagents, one per audit dimension, in parallel where they are independent. Each writes its evidence and candidate findings under `audit-report/`, quantifying against the baseline in `audit-report/stats.json` where it matters (e.g. findings per KLOC). **`dependency-auditor`** inventories every tool & library — used version, latest version, advisories, license — and produces the dependency scores via `scripts/score_dependencies.py` → `audit-report/scores.json` (schemas & formulas: `references/deps.md`). The quality agents — **`documentation-auditor`**, **`code-quality-auditor`**, **`test-coverage-auditor`**, **`ai-readiness-auditor`** — write their data files per `references/quality.md`. **`crash-hunter`** actively hunts crashes & severe bugs (static: crash-path analysis; sandbox: hostile-input probing) and **may launch extra `general`/`explore` subagents as probe workers** — brief it with its areas when you spawn it (see `references/crash-hunting.md`). **`cicd-auditor`** audits CI/CD & deployment automation — pipeline quality, automated deployment, infrastructure as code — and **`security-auditor`** runs the dedicated security posture sweep (secrets, auth, injection, crypto, config), both per `references/quality.md`. **In sandbox mode**, launch **`build-run-auditor` first and wait for it**: it builds & runs the complete system and runs the tests with coverage, strictly following the repo's own instructions, and records every extra install, invented step, or undocumented prerequisite as a deviation → `build-data.json`; then launch the rest in parallel (they may read `build-data.json`). After all of them finish, run `scripts/score_quality.py audit-report` → `audit-report/quality-scores.json`.
+2. **Task audits** — launch the registered task subagents, one per audit dimension, in parallel where they are independent. Each writes its evidence and candidate findings under `audit-report/`, quantifying against the baseline in `audit-report/stats.json` where it matters (e.g. findings per KLOC). **`dependency-auditor`** inventories every tool & library — used version, latest version, advisories, license — and produces the dependency scores via `scripts/score_dependencies.py` → `audit-report/scores.json` (schemas & formulas: `references/deps.md`). The quality agents — **`documentation-auditor`**, **`code-quality-auditor`**, **`test-coverage-auditor`**, **`ai-readiness-auditor`** — write their data files per `references/quality.md`. **`crash-hunter`** actively hunts crashes & severe bugs (static: crash-path analysis; sandbox: hostile-input probing) and **may launch extra `general`/`explore` subagents as probe workers** — brief it with its areas when you spawn it (see `references/crash-hunting.md`). **`cicd-auditor`** audits CI/CD & deployment automation — pipeline quality, automated deployment, infrastructure as code — and **`security-auditor`** runs the dedicated security posture sweep (secrets, auth, injection, crypto, config), both per `references/quality.md`. Three more dimensions complete the quality picture: **`performance-auditor`** (hot paths; time-boxed measurements in sandbox), **`architecture-auditor`** (import graph via `scripts/analyze_arch.py` + structure judgment), and **`accessibility-auditor`** (WCAG basics; skips itself when the project has no UI), all per `references/quality.md`. **In sandbox mode**, launch **`build-run-auditor` first and wait for it**: it builds & runs the complete system and runs the tests with coverage, strictly following the repo's own instructions, and records every extra install, invented step, or undocumented prerequisite as a deviation → `build-data.json`; then launch the rest in parallel (they may read `build-data.json`). After all of them finish, run `scripts/score_quality.py audit-report` → `audit-report/quality-scores.json`.
 3. **Synthesis** — launch `main-auditor` to merge all evidence into the draft findings register `audit-report/findings-draft.md`.
 4. **Verification** — launch `reviewer1` and `reviewer2` **in parallel**; each independently re-derives every finding and hunts for false negatives. Verdicts go to `audit-report/verdicts-reviewer1.md` and `audit-report/verdicts-reviewer2.md`.
 5. **Final report** — you adjudicate: findings confirmed by at least one reviewer make the report; disputes go back to `main-auditor` for one more pass; then you write `audit-report/REPORT.md`, transcribe the adjudicated results into `audit-report/report-data.json` (schema: `references/report-data.md`), build the interactive HTML report with `scripts/build_report.py` → `audit-report/REPORT.html`, and build the MARP presentation decks with `scripts/build_deck.py` → `audit-report/presentation-executive.md` (executive management) + `audit-report/presentation-technical.md` (technical leadership).

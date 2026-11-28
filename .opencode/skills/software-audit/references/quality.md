@@ -1,6 +1,6 @@
 # quality.md — documentation, code quality, tests & AI-readiness audit
 
-Seven task agents (phase 2) cover the ten quality dimensions. Data flows like the dependency scores: **agents gather evidenced data into JSON, scripts compute every score**.
+Ten task agents (phase 2) cover the thirteen quality dimensions. Data flows like the dependency scores: **agents gather evidenced data into JSON, scripts compute every score**.
 
 ```
 documentation-auditor ──► audit-report/docs-data.json ─┐
@@ -10,6 +10,9 @@ ai-readiness-auditor ──► ai-data.json ────────────
 build-run-auditor ─────► build-data.json (sandbox only)
 cicd-auditor ──────────► cicd-data.json ──────────────┤
 security-auditor ──────► security-data.json ───────────┤
+performance-auditor ───► perf-data.json ────────────────┤
+architecture-auditor ──► arch-data.json ◄── scripts/analyze_arch.py → arch-analysis.json
+accessibility-auditor ─► a11y-data.json ───────────────┤   (no UI → applicable:false → not evaluated)
 audit-report/stats.json (phase 1 baseline) ───────────┤
                                                       ▼
                         scripts/score_quality.py → audit-report/quality-scores.json
@@ -179,6 +182,85 @@ Dedicated security posture: secrets (working tree + git history), auth & session
 
 Rules: **never exfiltrate a found secret** — location + redacted prefix only. Severity: exploitable secret / auth bypass → `critical`; direct injection surface / weak password hashing → `high`; risky config → `medium`; hardening gaps → `low`. `checked: false` areas are noted, never silently clean. Dependency advisories stay in `deps-data.json` (that score), referenced here — not duplicated.
 
+## perf-data.json — performance-auditor
+
+Hot-path analysis (both modes) plus time-boxed measurements (sandbox only).
+
+```jsonc
+{
+  "schema": "software-audit/perf@1",
+  "generated": "ISO", "target": "…", "mode": "static | sandbox",
+  "areas": [
+    { "area": "database access patterns", "checked": true, "issues": 2, "evidence": "src/api/users.py:42" },
+    { "area": "startup path", "checked": false, "reason": "static mode — no measurements" }
+  ],
+  "issues": [
+    { "id": "PERF-1", "severity": "high", "title": "N+1 query in user listing",
+      "evidence": "src/api/users.py:42 — query inside loop over results",
+      "measured": "listing 500 users issues 501 queries (0.9s)" }   // optional, sandbox
+  ],
+  "postureRating": 6,      // 0-10, evidence-backed
+  "measurements": [        // sandbox only; captured numbers, never estimates
+    { "what": "cold start", "value": "2.3s", "how": "time node dist/server.js" }
+  ],
+  "notes": ["…"]
+}
+```
+
+Severity: measurable hot-path issue reachable from routine traffic → `high`; slow startup / unbounded growth under plausible conditions → `medium`; off-hot-path inefficiency → `low`.
+
+## arch-data.json — architecture-auditor
+
+Built from `scripts/analyze_arch.py` output (`arch-analysis.json`, written by the agent run) plus judgment.
+
+```jsonc
+{
+  "schema": "software-audit/arch@1",
+  "generated": "ISO", "target": "…", "mode": "…",
+  "analysis": "audit-report/arch-analysis.json",
+  "modules": { "count": 42, "cycles": 2 },          // from the reviewed analyzer run
+  "rating": 6,      // 0-10: layering, boundaries, coupling/cohesion, data model, API design
+  "issues": [
+    { "id": "ARCH-1", "severity": "high", "title": "circular dependency core ↔ db",
+      "evidence": "arch-analysis.json cycles[0]: core → db → core" }
+  ],
+  "notes": ["analyzer could not parse Rust imports — graph covers Python/TS only"]
+}
+```
+
+Severity: cycles through core domain / layering that blocks testing or security work → `high`; god modules, inverted dependencies, smeared domain logic → `medium`; organizational cosmetics → `low`.
+
+## a11y-data.json — accessibility-auditor
+
+Applicable **only when the project produces a UI**; otherwise:
+
+```jsonc
+{ "schema": "software-audit/a11y@1", "applicable": false,
+  "reason": "CLI tool — no user interface", "notes": [] }
+```
+
+When applicable:
+
+```jsonc
+{
+  "schema": "software-audit/a11y@1",
+  "generated": "ISO", "target": "…", "mode": "…",
+  "applicable": true,
+  "areas": [
+    { "area": "images & icons", "checked": true, "issues": 3, "evidence": "src/web/templates/list.html:12" },
+    { "area": "rendered-page contrast", "checked": false, "reason": "static mode — cannot render" }
+  ],
+  "issues": [
+    { "id": "A11Y-1", "severity": "high", "title": "modal menu traps keyboard focus",
+      "evidence": "src/web/components/Menu.tsx:34 — focus never returns on close" }
+  ],
+  "rating": 5,      // 0-10, evidence-backed
+  "notes": ["axe-core run captured in sandbox: 12 violations (4 serious)"]
+}
+```
+
+Severity: core flow unusable by keyboard/screen reader → `high`; systematic form/label or heading failures → `medium`; isolated instances → `low`.
+
 ## scores — formulas
 
 All scores 0–10 (10 best). Labels: `good` ≥ 8.5, `ok` ≥ 7, `attention` ≥ 5, `poor` < 5, `not evaluated` when the data is missing. None-values drop out of weighted mixes and reweight the rest.
@@ -195,6 +277,9 @@ All scores 0–10 (10 best). Labels: `good` ≥ 8.5, `ok` ≥ 7, `attention` ≥
 | `build-instructions` | sandbox only: 10 − Σ deviation penalties — broken-instruction −2.0, missing-prerequisite −1.5, missing-step −1.5, extra-install −1.0, invented-step −1.0, ambiguity −0.4 (unknown kinds −1.0), floor 0. Static mode: not evaluated |
 | `ci-cd` | mean rating over the **applicable** sections (CI, CD, IaC, container, release); sections marked `applicable: false` drop out; no applicable section rated → not evaluated. Detail flags `deployAutomated: false` |
 | `security` | 0.5 × posture rating + 0.5 × issue score, where issue score = 10 − min(Σ issue penalties, 8) with critical −3, high −1.5, medium −0.7, low −0.3 (no issues → 10); floor 2 on the issue part |
+| `performance` | same blend as security: 0.5 × posture rating + 0.5 × issue score (shared issue-penalty table) |
+| `architecture` | same blend: 0.5 × architecture rating + 0.5 × issue score (shared issue-penalty table) |
+| `accessibility` | `applicable: false` (no UI) → not evaluated; otherwise same blend: 0.5 × rating + 0.5 × issue score (shared issue-penalty table) |
 
 `overall` = mean of the evaluated dimensions. A dimension whose agent data file is missing is **not evaluated** — the stats baseline only *modulates* dimensions whose agent actually ran (documentation needs at least one agent rating; test-coverage needs `tests-data.json`). **Never recompute or adjust scores by hand** — wrong-looking score means wrong data: fix the data file and rerun. Reviewers re-derive by re-running `score_quality.py` on the same audit dir.
 

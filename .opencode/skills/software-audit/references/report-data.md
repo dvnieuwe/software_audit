@@ -35,7 +35,7 @@ python3 scripts/build_report.py audit-report/report-data.json audit-report/REPOR
       "id": "AUD-01",
       "title": "short title",
       "severity": "critical | high | medium | low | info",
-      "category": "security | dependencies | code-quality | documentation | tests | licensing | secrets | build | runtime | stability | ai-readiness | other",
+      "category": "security | dependencies | code-quality | documentation | tests | licensing | secrets | build | runtime | stability | cicd | performance | accessibility | ai-readiness | other",
       "confidence": "high | medium | low",
       "evidence": "path:line / lock entry / command + output — plain text, backticks for code",
       "impact": "what an attacker or breakage gains, concretely",
@@ -82,7 +82,10 @@ python3 scripts/build_report.py audit-report/report-data.json audit-report/REPOR
       "ai-readiness":   { "score": 4.0, "label": "…", "detail": "…" },
       "build-instructions": { "score": 4.5, "label": "…", "detail": "…" },
       "ci-cd":         { "score": 6.8, "label": "…", "detail": "…" },
-      "security":      { "score": 6.9, "label": "…", "detail": "…" }
+      "security":      { "score": 6.9, "label": "…", "detail": "…" },
+      "performance":   { "score": 6.0, "label": "…", "detail": "…" },
+      "architecture":  { "score": 7.3, "label": "…", "detail": "…" },
+      "accessibility": { "score": null, "label": "not evaluated", "detail": "not applicable — CLI tool, no UI" }
     },
     "overall": { "score": 6.9, "label": "…", "detail": "mean of the evaluated dimensions" }
   },

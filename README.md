@@ -67,7 +67,10 @@ software_audit/
     │   ├── build-run-auditor.md           inherits session model — sandbox build & run + deviations
     │   ├── crash-hunter.md                inherits session model — crash hunting + probe-worker fan-out
     │   ├── cicd-auditor.md                inherits session model — CI/CD, CD, IaC, container, release
-    │   └── security-auditor.md            inherits session model — secrets, auth, injection, crypto, config
+    │   ├── security-auditor.md            inherits session model — secrets, auth, injection, crypto, config
+    │   ├── performance-auditor.md         inherits session model — hot paths + sandbox measurements
+    │   ├── architecture-auditor.md        inherits session model — import graph + structure judgment
+    │   └── accessibility-auditor.md       inherits session model — WCAG basics; n/a without a UI
     └── skills/
         └── software-audit/
             ├── SKILL.md                   ← the orchestrator skill (entry point)
@@ -80,14 +83,17 @@ software_audit/
             │   ├── deps.md                deps-data/scores schemas, license categories, scoring formulas
             │   ├── quality.md             docs/quality/tests/ai schemas, checklists, scoring formulas
             │   ├── crash-hunting.md       crash taxonomy, probe playbook, fan-out protocol, crash-data schema
-            │   └── decks.md               MARP presentation decks: outlines, generation & rendering
+            │   ├── decks.md               MARP presentation decks: outlines, generation & rendering
+            │   └── multi-repo.md          layout detection; monorepo & multi-repo audit flows
             ├── scripts/
             │   ├── build_report.py        builds REPORT.html from report-data.json (stdlib only)
             │   ├── build_deck.py          builds the MARP decks from report-data.json (stdlib only)
             │   ├── collect_stats.py       collects the baseline: size, LOC/doc/test, per language
             │   ├── score_dependencies.py  scores the dependency data: freshness, vulnerability, license
             │   ├── analyze_code.py        measures duplication, long functions, long files
-            │   └── score_quality.py       scores docs/completeness/quality/patterns/tests/AI/cicd/security
+            │   ├── analyze_arch.py        import graph: fan-in/fan-out, cycles, hotspots
+            │   ├── detect_layout.py       single-repo / monorepo / multi-repo detection
+            │   └── score_quality.py       scores docs/completeness/quality/patterns/tests/AI/cicd/security/perf/arch/a11y
             └── assets/
                 └── report-template.html   self-contained interactive report template
 ```
@@ -147,8 +153,21 @@ Built so far (step-by-step construction, in progress):
 - ✅ Dedicated security audit — `security-auditor` agent: secrets (working tree + git
   history), auth & sessions, injection surfaces, crypto misuse, insecure config →
   `security-data.json`, scored as **security**
+- ✅ Performance audit — `performance-auditor` agent: hot-path analysis (N+1, blocking IO,
+  unbounded work) + time-boxed measurements in sandbox → `perf-data.json`, scored as
+  **performance**
+- ✅ Architecture audit — `architecture-auditor` agent + `scripts/analyze_arch.py` (import
+  graph, cycles, fan-in/fan-out): layering, boundaries, coupling, data model →
+  `arch-data.json`, scored as **architecture**
+- ✅ Accessibility audit — `accessibility-auditor` agent: WCAG basics on templates and
+  components; `applicable: false` (no UI) → not evaluated → `a11y-data.json`, scored as
+  **accessibility**
+- ✅ Repo layout detection — `scripts/detect_layout.py` in phase 0 classifies the target
+  as single-repo, monorepo, or multi-repo (a folder of repos, each subfolder its own repo);
+  monorepo/multi-repo follow-up scope question + per-repo sequential audits into
+  `audit-report/<repo-name>/` with a final `SUMMARY.md` (`references/multi-repo.md`)
 
-The agent fleet is complete: 13 custom agents + the built-in `explore`, covering 13 scored
+The agent fleet is complete: 16 custom agents + the built-in `explore`, covering 16 scored
 dimensions plus stability/security findings, all through the dual-review adjudication pipeline.
 - ✅ MARP presentation decks — `scripts/build_deck.py` + `references/decks.md`:
   `presentation-executive.md` (management — key findings) and
