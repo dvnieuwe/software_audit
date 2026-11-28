@@ -13,9 +13,11 @@ User: "Audit this project"
 ┌─────────────────────────────────────────────────────────────┐
 │  software-audit skill (orchestrator)                        │
 │                                                             │
-│  Step 0  asks the user two questions:                       │
-│            1. model & effort lineup (defaults below)        │
-│            2. audit mode: static check or sandbox           │
+│  Step 0  asks the user four questions (one prompt):         │
+│            1. goals & priority areas — tailors the audit    │
+│            2. depth: quick scan or full audit               │
+│            3. model & effort lineup (defaults below)        │
+│            4. audit mode: static check or sandbox           │
 │                                                             │
 │  1  explore + stats-collector ── recon + baseline numbers   │
 │  2  task agents ── evidence, candidate findings, scores     │
@@ -47,6 +49,16 @@ is a genuine second opinion, not an echo.
 - **Sandbox audit** — additionally installs dependencies, builds, runs tests, and executes
   the software inside this sandbox to verify findings empirically. Always contained: nothing
   leaves the sandbox, no real credentials, every run time-boxed.
+
+## Tailoring
+
+Step 0 asks *why* before *how*: the **goals** (security? release readiness?
+maintainability? dependencies? performance? — or full spectrum) set where the agents dig
+deepest and what the report's fix-first list leads with, and the **depth** picks a
+**quick scan** (risk core — security, dependencies, code quality — plus the priority
+areas; everything else reported as *out of scope*) or a **full audit** (the whole fleet).
+Either way the tailoring changes emphasis, never the facts: severities, confidences, and
+scores stay evidence-based, and every finding still passes both reviewers.
 
 ## Layout
 
@@ -125,7 +137,7 @@ by `scripts/build_report.py`), and two **MARP presentation decks** built by
 
 Built so far (step-by-step construction, in progress):
 
-- ✅ Orchestrator skill with the two startup questions (model lineup, audit mode)
+- ✅ Orchestrator skill with the four startup questions (goals & priority areas, depth, model lineup, audit mode)
 - ✅ Model-role agents: `main-auditor`, `reviewer1`, `reviewer2`
 - ✅ Orchestration framework: phases, finding/verdict formats, report layout
 - ✅ Interactive HTML report — dashboard, severity/category charts, verification

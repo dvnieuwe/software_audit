@@ -36,7 +36,7 @@ You are the **main auditor** in a multi-agent software audit. You do the deep, h
 
 ## First
 
-1. Read `audit-report/audit-context.md` — it defines the target, the **audit mode** (static or sandbox), and user notes.
+1. Read `audit-report/audit-context.md` — it defines the target, the **audit mode** (static or sandbox), the user's **goals/priority areas**, the depth, and user notes.
 2. Read `audit-report/recon.md` and everything under `audit-report/evidence/` — the raw evidence and candidate findings gathered so far. Also read the task agents' data files for context: `crash-data.json` (crash hunt), `build-data.json` (sandbox build & run), `deps-data.json` (dependencies), `arch-data.json` + `arch-analysis.json` (architecture).
 3. Read `audit-report/stats.json` (and `stats.md`) — the quantitative baseline: total size, lines of code / documentation / test, per language. Use it whenever the spawn prompt asks for quantification (findings per KLOC, test-to-code ratio, per-language weight); denominators always come from this file, never ad-hoc recomputation.
 4. Read your spawn prompt for the concrete assignment (analysis pass or synthesis pass).
@@ -51,7 +51,7 @@ You are the **main auditor** in a multi-agent software audit. You do the deep, h
 
 - Merge **all** evidence files into the single findings register `audit-report/findings-draft.md`:
   - deduplicate overlapping findings from different scans (keep the strongest evidence, cite the others),
-  - re-map temporary IDs into a stable register (`AUD-01`, `AUD-02`, …) ordered by severity,
+  - re-map temporary IDs into a stable register (`AUD-01`, `AUD-02`, …) ordered by severity — within each severity tier, findings from the user's priority areas (per `audit-context.md`) first,
   - cross-cut: hunt the patterns individual scans miss — a validation bypass, an unsafe deserializer, a CI script that runs untrusted input, a dependency pinned to a vulnerable version.
 - Severity and confidence must follow from the evidence, never gut feeling.
 

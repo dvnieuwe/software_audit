@@ -25,9 +25,33 @@ Reference files, relative to this skill's directory — read them when you need 
 
 ## Step 0 — Startup questions (always first)
 
-Before any audit work, ask the user **both** questions below in a **single** `question` tool call. Skip a question only if the user already answered it in their prompt — then just record their answer.
+Before any audit work, ask the user **all four** questions below in a **single** `question` tool call — the scoping pair first (it shapes everything else), the mechanics pair second. Skip a question only if the user already answered it in their prompt — then just record their answer.
 
-### Question 1 — Model & effort lineup
+### Question 1 — Goals & priority areas (multi-select)
+
+Ask: *"What's prompting this audit, and which areas should I prioritize? I'll aim the agents' deepest work and the report's fix-first recommendations toward your answers."* Set `multiple: true` on this question.
+
+Options:
+
+1. **Full spectrum (Recommended)** — no single concern; audit every dimension and let the evidence set the report's emphasis.
+2. **Security & attack surface** — secrets, auth & sessions, injection, crypto, insecure configuration → `security-auditor`.
+3. **Release readiness** — build & run reproducibility, tests, CI/CD gating, deployment → `build-run-auditor`, `test-coverage-auditor`, `cicd-auditor`.
+4. **Maintainability & code quality** — duplication, long functions, boundaries, layering, docs → `code-quality-auditor`, `architecture-auditor`, `documentation-auditor`.
+5. **Dependencies & licensing** — outdated or vulnerable libraries, license risk → `dependency-auditor`.
+6. **Performance & stability** — hot paths, resource use, crashes & severe bugs → `performance-auditor`, `crash-hunter`.
+
+The user's own words always win over the menu: if the prompt says *"we're about to ship this"* or *"production keeps OOMing"*, that answer is the goal — record it verbatim and map it to the closest option set.
+
+### Question 2 — Depth
+
+Ask: *"How deep should this audit go?"*
+
+Options:
+
+1. **Full audit (Recommended)** — every audit dimension, full evidence pass, the whole fleet.
+2. **Quick scan** — the risk core (`security-auditor`, `dependency-auditor`, `code-quality-auditor`) plus the agents covering the priority areas chosen above; every other dimension is reported as *not evaluated (out of scope — quick scan)*. Honor an explicitly narrower selection if the user asks for one.
+
+### Question 3 — Model & effort lineup
 
 Ask: *"The audit defaults to a main auditor on GLM Latest (effort high), cross-checked by two independent reviewers: DeepSeek Pro Latest (effort high) and Qwen3.8 Flash (effort high). Keep this lineup or choose your own?"*
 
@@ -36,7 +60,7 @@ Options:
 1. **Use default lineup (Recommended)** — GLM Latest `high` audits; DeepSeek Pro Latest `high` + Qwen3.8 Flash `high` review.
 2. **Custom lineup** — the user names the models and/or effort levels for the main auditor and the reviewers.
 
-### Question 2 — Audit mode
+### Question 4 — Audit mode
 
 Ask: *"Should this audit be a static check (read-only analysis), or a sandbox audit in which I may also build and run the software to verify behavior?"*
 
@@ -44,6 +68,12 @@ Options:
 
 1. **Static check** — read-only analysis; no installs, no builds, no execution of the audited software.
 2. **Sandbox audit (build & run)** — the audit may install dependencies, build, run tests, and execute the software inside this sandbox.
+
+**What the scoping answers change — and what they must not:**
+
+- **Goals** are recorded in `audit-report/audit-context.md` and repeated in every spawn prompt. The agents covering a priority area go deeper there, `main-auditor` leads the findings register with them, and the executive summary, fix-first list, and decks open with them. The other dimensions still run — the user asked for priorities, not blinders.
+- **Depth** selects the phase-2 agent set (see the quick-scan rule above). It never weakens verification: every finding, quick scan or full audit, still passes both reviewers.
+- **Evidence still rules.** Tailoring changes where the audit looks hardest and what the report leads with — never severities, confidences, or scores. Those follow from the evidence; anything inflated would not survive the reviewers anyway.
 
 ## Step 1 — Detect the repo layout, then record the audit context
 
@@ -64,6 +94,9 @@ Per-case rules: `references/multi-repo.md`. Then create `audit-report/audit-cont
 
 - **Target**: <paths / repos being audited>
 - **Layout**: single-repo | monorepo | multi-repo
+- **Goals**: <what the user wants from this audit, in their words — or "full spectrum">
+- **Depth**: full | quick scan
+- **Priority areas**: <audit dimensions mapped from the goals, e.g. security, dependencies, performance>
 - **Audit mode**: static | sandbox
 - **Main auditor model**: <model ref + effort>
 - **Reviewer models**: <model refs + efforts>
@@ -104,7 +137,7 @@ The audit mode decides what runs: in **static** mode, skip every phase that need
 - Never present a finding to the user that has not been through verification.
 - Never invent evidence: every finding must cite `path:line`, a lock-file entry, or captured command output.
 - Keep the user informed: after each phase, post a one-paragraph progress summary.
-- Subagents have fresh context — pass each one its target path, its assignment, and the audit mode in the spawn prompt, and point it at `audit-report/audit-context.md`.
+- Subagents have fresh context — pass each one its target path, its assignment, the audit mode, and the user's goals/priority areas in the spawn prompt, and point it at `audit-report/audit-context.md`.
 - All shared state lives in files under `audit-report/`. Do not delete or rewrite evidence files; append corrections instead.
 - Launch independent subagents in the same block so they run concurrently.
 - `REPORT.html` is always generated by `scripts/build_report.py` from `report-data.json` — never hand-write the HTML report.

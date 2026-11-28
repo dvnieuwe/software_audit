@@ -6,6 +6,8 @@
     "completed": "2026-11-28T11:30:00+00:00",
     "mainAuditor": "openrouter/~z-ai/glm-latest#high",
     "reviewers": ["openrouter/~deepseek/deepseek-pro-latest#high", "openrouter/qwen/qwen3.8-flash#high"],
+    "goals": ["Security & attack surface", "Dependencies & licensing"],
+    "depth": "full",
     "userNotes": "crafted sample: exercises the report builder, the deck builder, and HTML escaping"
   },
   "summary": {

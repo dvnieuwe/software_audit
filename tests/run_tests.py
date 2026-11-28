@@ -427,7 +427,9 @@ def check_report_build(skill: Path, work: Path) -> None:
         fail("unescaped '</' from the data reached the HTML — script-tag breakout")
     for needle in ("tests/fixture — tasks-api (sample report data)",
                    "AWS-style credentials in git history",
-                   "Rotate and remove the leaked credentials"):
+                   "Rotate and remove the leaked credentials",
+                   "Security & attack surface",
+                   "Full audit — every dimension."):
         if needle not in html:
             fail(f"REPORT.html should contain the data string {needle!r}")
     if len(html) < 20000:
@@ -541,6 +543,12 @@ def check_schemas() -> None:
                 fail(f"deps-data.json: bad advisory severity on {d['name']}")
 
     rd = load_json(DATA / "sample-report" / "report-data.json")
+    rmeta = rd.get("meta") or {}
+    goals = rmeta.get("goals")
+    if not isinstance(goals, list) or not goals or not all(isinstance(g, str) for g in goals):
+        fail("report-data: meta.goals must be a non-empty list of strings")
+    if rmeta.get("depth") not in ("full", "quick scan"):
+        fail("report-data: meta.depth must be 'full' or 'quick scan'")
     for f in rd["findings"]:
         if f.get("severity") not in SEV_ENUM:
             fail(f"report-data: bad severity in {f.get('id')}")

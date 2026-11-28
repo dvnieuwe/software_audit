@@ -18,7 +18,7 @@ Normal flow, nothing special.
 
 ### monorepo
 
-Ask the user a **follow-up startup question** (only now — the two standard questions stay untouched):
+Ask the user a **follow-up startup question** (only now — the standard startup questions stay untouched):
 
 > *"This is a monorepo with N components (a, b, c). Audit the whole monorepo as one, or focus on specific components?"*
 
@@ -35,7 +35,7 @@ Then **one full audit pipeline per selected sub-repo**, sequenced:
 
 1. `audit-report/<repo-name>/` per sub-repo — the complete normal tree (`audit-context.md`, `recon.md`, …, `REPORT.md`, decks) lives inside that folder. **Never mix two repos' outputs in one `audit-report/`.**
 2. Run the per-repo audits **sequentially, one repo fully finished before the next starts**. In sandbox mode this is mandatory — the repos share one sandbox: concurrent installs, port bindings, and build-run agents across repos would collide. In static mode sequential is still the default: deterministic, debuggable, and the reports stay attributable.
-3. The orchestrator re-asks nothing per repo: the model lineup and mode questions are asked **once** and apply to every sub-repo (the user can still override per repo when answering the selection question).
+3. The orchestrator re-asks nothing per repo: the startup questions (goals, depth, model lineup, mode) are asked **once** and apply to every sub-repo (the user can still override per repo when answering the selection question).
 4. When all repos are done, the orchestrator writes **`audit-report/SUMMARY.md`**: a table of `repo → overall score/label · findings (critical/high) · worst finding · weakest dimension`, plus one-line verdicts, and points the user at each `audit-report/<repo>/REPORT.html` and the decks. The summary is hand-organized by the orchestrator but every number in it is copied verbatim from the per-repo scores — no recomputation.
 
 ## Layout caveats

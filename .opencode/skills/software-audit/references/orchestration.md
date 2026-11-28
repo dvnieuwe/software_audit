@@ -14,7 +14,7 @@ Phases, subagent registry, and the shared data formats. The orchestrator runs th
 | 5 | Final report | orchestrator (adjudication) + `main-auditor` for disputes | `audit-report/REPORT.md`, `report-data.json`, `REPORT.html`, `presentation-executive.md`, `presentation-technical.md` |
 
 ### Phase 0 — Startup
-Ask the two startup questions (`SKILL.md` Step 0), then **detect the repo layout**: `python3 <skill-dir>/scripts/detect_layout.py <target> --out audit-report/layout.json` (deterministic, read-only, works in static mode). Record the result as the **Layout** line in `audit-report/audit-context.md`.
+Ask the startup questions (`SKILL.md` Step 0 — goals & priority areas, depth, model lineup, audit mode), then **detect the repo layout**: `python3 <skill-dir>/scripts/detect_layout.py <target> --out audit-report/layout.json` (deterministic, read-only, works in static mode). Record the result as the **Layout** line in `audit-report/audit-context.md`.
 
 - `single-repo` → normal flow.
 - `monorepo` → ask the user (only now): whole monorepo as one audit, or specific components?
@@ -28,10 +28,17 @@ Launch both agents **in the same block** — they are independent:
 - **Built-in `explore`** (read-only, no model override needed) inventories the target: languages and versions, frameworks, entry points, dependency manifests and lock files, build/test system, repository size and structure, git history highlights, and the areas most worth deep auditing → `audit-report/recon.md`.
 - **`stats-collector`** quantifies the codebase — total size, lines of code / documentation / test, per language — by running `scripts/collect_stats.py` → `audit-report/stats.json` (machine-readable baseline, schema: `references/stats.md`) + `audit-report/stats.md` (human-readable, with the agent's notes on exclusions and anomalies).
 
-The orchestrator turns both into the audit plan: which task agents to launch, and the baseline numbers every later phase quantifies against (findings per KLOC, test-to-code ratio, documentation coverage).
+The orchestrator turns all of it into the audit plan: which task agents to launch (the depth and priority areas from step 0 decide the set), what each one is told to weigh hardest (the user's goals), and the baseline numbers every later phase quantifies against (findings per KLOC, test-to-code ratio, documentation coverage).
 
 ### Phase 2 — Task audits
-Launch one registered task subagent per audit dimension (see registry below), in parallel where independent. Each agent:
+Launch one registered task subagent per audit dimension (see registry below), in parallel where independent.
+
+**Tailoring the set and the effort** — the step-0 answers decide this, not habit:
+
+- **Depth** selects the set: a *quick scan* launches only the risk core (`security-auditor`, `dependency-auditor`, `code-quality-auditor`) plus the agents covering the user's priority areas; a *full audit* launches the whole registry. Dimensions a quick scan leaves out are recorded in the report as *not evaluated (out of scope — quick scan)* — never silently dropped. Depth never weakens verification: whatever runs still goes through both reviewers.
+- **Goals** select the emphasis: name the user's priority areas in every spawn prompt. Agents covering a priority area go deeper and may spend more of their time budget there; `main-auditor` leads the findings register with them and the final report opens with them.
+
+Each agent:
 reads `audit-context.md` + `recon.md` + `stats.json` — the quantitative baseline —, does its own evidence gathering for its dimension, and writes `audit-report/evidence/<dimension>.md` — raw evidence plus **candidate findings** in the standard finding format. Quantify where it matters: findings per KLOC, per-language weight, test-to-code ratio — denominators always come from `stats.json`, never ad-hoc recomputation.
 
 **Sandbox sequencing** — in sandbox mode, launch **`build-run-auditor` first and wait for it**: it installs and builds in the target (concurrent installs from parallel agents would race) and establishes the environment strictly from the repo's own instructions, recording every deviation → `build-data.json`. Then launch the remaining task agents in parallel; they may read `build-data.json` (`test-coverage-auditor` reuses its suite/coverage capture instead of re-running). In static mode `build-run-auditor` does not run and the `build-instructions` dimension is *not evaluated (static mode)*.
@@ -55,7 +62,7 @@ The **quality audits** produce their own machine-readable data (schemas & formul
 **After all task agents finish**, the orchestrator runs `python3 <skill-dir>/scripts/score_quality.py audit-report` → `audit-report/quality-scores.json` — the thirteen quality dimensions (documentation, doc-code-match, completeness, code-quality, patterns, test-coverage, ai-readiness, build-instructions, ci-cd, security, performance, architecture, accessibility). One run, single writer, after the data is complete.
 
 ### Phase 3 — Synthesis
-`main-auditor` reads all evidence files, cross-cuts them (patterns that only appear across files), hunts false negatives, deduplicates, and writes `audit-report/findings-draft.md` — the single findings register in the standard format.
+`main-auditor` reads all evidence files, cross-cuts them (patterns that only appear across files), hunts false negatives, deduplicates, and writes `audit-report/findings-draft.md` — the single findings register in the standard format. Within each severity tier, findings from the user's priority areas (per `audit-context.md`) come first.
 
 ### Phase 4 — Verification
 `reviewer1` and `reviewer2` run **in parallel, independently of each other** (they must not see each other's verdicts). Each re-derives every finding in the register, challenges severity, and hunts false negatives. Output: `audit-report/verdicts-reviewer1.md` and `audit-report/verdicts-reviewer2.md`, in the verdict format.
@@ -70,7 +77,7 @@ Write `audit-report/REPORT.md` (layout below) and give the user the executive su
 
 Then build the interactive HTML report:
 
-1. Transcribe the adjudicated results — findings with their verdict trails, false negatives, not-evaluated checks, and the phase log — into `audit-report/report-data.json`, **plus the assembled scores and the dependency rows** (rules: `references/report-data.md`): `scores.dimensions` = union of `scores.json` (dependency) and `quality-scores.json` (quality), `scores.overall` = mean of all evaluated dimensions, `dependencies` = the enriched rows from `scores.json`.
+1. Transcribe the adjudicated results — findings with their verdict trails, false negatives, not-evaluated checks, and the phase log — into `audit-report/report-data.json`, **plus the assembled scores and the dependency rows** (rules: `references/report-data.md`): carry the goals and depth lines from `audit-context.md` into `meta` (`meta.goals`, `meta.depth`), `scores.dimensions` = union of `scores.json` (dependency) and `quality-scores.json` (quality), `scores.overall` = mean of all evaluated dimensions, `dependencies` = the enriched rows from `scores.json`.
 2. Build it: `python3 <skill-dir>/scripts/build_report.py audit-report/report-data.json audit-report/REPORT.html` (script path relative to this skill's directory; the template lives in this skill's `assets/`). The script needs only the Python 3 standard library, so it works in static mode too.
 3. Cross-check the HTML's headline numbers against `REPORT.md` — same totals, same severity counts — then point the user at `audit-report/REPORT.html` alongside the markdown report.
 
@@ -148,7 +155,7 @@ Plus a false-negative section at the end:
 
 ```text
 audit-report/
-├── audit-context.md        # configuration: target, mode, model lineup, layout
+├── audit-context.md        # configuration: target, goals, depth, mode, model lineup, layout
 ├── recon.md                # target inventory (phase 1)
 ├── stats.json              # quantitative baseline (phase 1) — schema: references/stats.md
 ├── stats.md                # human-readable baseline + agent notes (phase 1)
@@ -182,8 +189,8 @@ audit-report/
 
 `REPORT.md` structure:
 
-1. **Executive summary** — overall risk, counts by severity, the three things to fix first
-2. **Scope & method** — target, mode, model lineup, baseline statistics (size, LOC / doc / test, top languages — from `stats.json`), what was and was not evaluated
+1. **Executive summary** — overall risk, counts by severity, the three things to fix first — led by the user's priority areas from `audit-context.md`, then the rest by severity
+2. **Scope & method** — target, goals, depth (full or quick scan), mode, model lineup, baseline statistics (size, LOC / doc / test, top languages — from `stats.json`), what was and was not evaluated
 3. **Scores** — all dimensions: freshness / vulnerability / license (dependencies) and documentation / doc-code match / completeness / code quality / patterns / test coverage / AI readiness (quality), plus the overall score, the per-dependency table, and the license concerns
 4. **Findings** — full register with per-finding verdict trail (which reviewer confirmed/adjusted)
 5. **Disagreements & adjudication** — how disputes were resolved

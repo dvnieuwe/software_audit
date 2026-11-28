@@ -773,6 +773,8 @@ window.AUDIT_DATA = /*__AUDIT_DATA__*/null;
   models.push("<li><b>Main auditor:</b> " + esc(meta.mainAuditor || "—") + "</li>");
   (meta.reviewers || []).forEach(function (v) { models.push("<li><b>Reviewer:</b> " + esc(v) + "</li>"); });
   models.push("<li><b>Mode:</b> " + esc(modeText) + "</li>");
+  if (meta.depth) models.push("<li><b>Depth:</b> " + esc(meta.depth === "quick scan" ? "Quick scan — narrowed to the priority areas; verification unchanged." : "Full audit — every dimension.") + "</li>");
+  if (meta.goals && meta.goals.length) models.push("<li><b>Priority areas:</b> " + esc(meta.goals.join(", ")) + "</li>");
   if (meta.userNotes) models.push("<li><b>User notes:</b> " + fmt(meta.userNotes) + "</li>");
   $("modelList").innerHTML = models.join("");
 
