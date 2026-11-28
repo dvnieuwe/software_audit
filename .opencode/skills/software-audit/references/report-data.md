@@ -2,7 +2,7 @@
 
 `audit-report/report-data.json` is the machine-readable mirror of `REPORT.md`: the adjudicated findings with their full verification trails, plus the audit's scope and process. It drives the interactive HTML report (`audit-report/REPORT.html`).
 
-The orchestrator writes it in **phase 5**, after `REPORT.md`. Build the HTML with (script path relative to this skill's directory):
+The orchestrator writes it in **phase 5**, after `REPORT.md`. It drives both the interactive HTML report (`audit-report/REPORT.html`) and the MARP presentation decks (`presentation-executive.md` / `presentation-technical.md` — outlines & rules: `references/decks.md`). Build the HTML with (script path relative to this skill's directory):
 
 ```
 python3 scripts/build_report.py audit-report/report-data.json audit-report/REPORT.html

@@ -11,7 +11,7 @@ Phases, subagent registry, and the shared data formats. The orchestrator runs th
 | 2 | Task audits | registered task subagents, in parallel where independent | `audit-report/evidence/<task>.md` |
 | 3 | Synthesis | `main-auditor` | `audit-report/findings-draft.md` |
 | 4 | Verification | `reviewer1` + `reviewer2`, in parallel | `audit-report/verdicts-reviewer1.md`, `audit-report/verdicts-reviewer2.md` |
-| 5 | Final report | orchestrator (adjudication) + `main-auditor` for disputes | `audit-report/REPORT.md`, `report-data.json`, `REPORT.html` |
+| 5 | Final report | orchestrator (adjudication) + `main-auditor` for disputes | `audit-report/REPORT.md`, `report-data.json`, `REPORT.html`, `presentation-executive.md`, `presentation-technical.md` |
 
 ### Phase 0 — Startup
 Ask the two startup questions (`SKILL.md` Step 0), then write `audit-report/audit-context.md`. Create the `audit-report/` directory tree (`audit-report/evidence/`) before spawning anything.
@@ -64,6 +64,11 @@ Then build the interactive HTML report:
 1. Transcribe the adjudicated results — findings with their verdict trails, false negatives, not-evaluated checks, and the phase log — into `audit-report/report-data.json`, **plus the assembled scores and the dependency rows** (rules: `references/report-data.md`): `scores.dimensions` = union of `scores.json` (dependency) and `quality-scores.json` (quality), `scores.overall` = mean of all evaluated dimensions, `dependencies` = the enriched rows from `scores.json`.
 2. Build it: `python3 <skill-dir>/scripts/build_report.py audit-report/report-data.json audit-report/REPORT.html` (script path relative to this skill's directory; the template lives in this skill's `assets/`). The script needs only the Python 3 standard library, so it works in static mode too.
 3. Cross-check the HTML's headline numbers against `REPORT.md` — same totals, same severity counts — then point the user at `audit-report/REPORT.html` alongside the markdown report.
+
+Then build the MARP presentation decks (outlines & rules: `references/decks.md`):
+
+4. Build both decks: `python3 <skill-dir>/scripts/build_deck.py audit-report/report-data.json` → `audit-report/presentation-executive.md` (executive management — key findings) and `audit-report/presentation-technical.md` (technical leadership — depth). Stdlib-only, so it works in static mode too.
+5. If **marp-cli** is available (**sandbox mode only** — it needs an install, time-boxed), render the decks to HTML/PDF/PPTX: `npx @marp-team/marp-cli presentation-executive.md -o presentation-executive.html`. In static mode the `.md` files are the deliverable — they render in VS Code or any Marp renderer. Cross-check the deck numbers against `REPORT.md` before presenting.
 
 ## Subagent registry
 
@@ -153,7 +158,9 @@ audit-report/
 ├── verdicts-reviewer2.md   # reviewer 2 (phase 4)
 ├── REPORT.md              # final adjudicated report (phase 5)
 ├── report-data.json       # structured adjudicated results — feeds the HTML report
-└── REPORT.html            # interactive report — built by scripts/build_report.py
+├── REPORT.html            # interactive report — built by scripts/build_report.py
+├── presentation-executive.md  # MARP deck — executive management (phase 5) — built by scripts/build_deck.py
+└── presentation-technical.md  # MARP deck — technical leadership (phase 5) — built by scripts/build_deck.py
 ```
 
 `REPORT.md` structure:

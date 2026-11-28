@@ -15,10 +15,12 @@ Reference files, relative to this skill's directory — read them when you need 
 - `references/modes.md` — static vs. sandbox audit modes and what each permits
 - `references/orchestration.md` — phases, subagent registry, findings format, verdict format, report layout
 - `references/report-data.md` — schema for `report-data.json`, the structured data behind the interactive HTML report
+- `references/decks.md` — the MARP presentation decks (executive + technical): outlines, generation & rendering rules
 - `references/stats.md` — schema and definitions for `stats.json` / `stats.md`, the quantitative baseline every score is computed against
 - `references/deps.md` — dependency & tooling audit: data schema, license categories, lookup sources, and the three scoring formulas (freshness, vulnerability, license)
 - `references/quality.md` — documentation / build & run / code-quality / tests / AI-readiness / CI-CD / security audits: data schemas, checklists, and the ten quality scoring formulas
 - `references/crash-hunting.md` — crash & severe-bug hunting: taxonomy, probe playbook, fan-out protocol, crash-data schema
+- `references/decks.md` — MARP presentation decks (executive + technical): outlines, generation & rendering rules
 
 ## Step 0 — Startup questions (always first)
 
@@ -81,7 +83,7 @@ Follow `references/orchestration.md` for the full phase plan:
 2. **Task audits** — launch the registered task subagents, one per audit dimension, in parallel where they are independent. Each writes its evidence and candidate findings under `audit-report/`, quantifying against the baseline in `audit-report/stats.json` where it matters (e.g. findings per KLOC). **`dependency-auditor`** inventories every tool & library — used version, latest version, advisories, license — and produces the dependency scores via `scripts/score_dependencies.py` → `audit-report/scores.json` (schemas & formulas: `references/deps.md`). The quality agents — **`documentation-auditor`**, **`code-quality-auditor`**, **`test-coverage-auditor`**, **`ai-readiness-auditor`** — write their data files per `references/quality.md`. **`crash-hunter`** actively hunts crashes & severe bugs (static: crash-path analysis; sandbox: hostile-input probing) and **may launch extra `general`/`explore` subagents as probe workers** — brief it with its areas when you spawn it (see `references/crash-hunting.md`). **`cicd-auditor`** audits CI/CD & deployment automation — pipeline quality, automated deployment, infrastructure as code — and **`security-auditor`** runs the dedicated security posture sweep (secrets, auth, injection, crypto, config), both per `references/quality.md`. **In sandbox mode**, launch **`build-run-auditor` first and wait for it**: it builds & runs the complete system and runs the tests with coverage, strictly following the repo's own instructions, and records every extra install, invented step, or undocumented prerequisite as a deviation → `build-data.json`; then launch the rest in parallel (they may read `build-data.json`). After all of them finish, run `scripts/score_quality.py audit-report` → `audit-report/quality-scores.json`.
 3. **Synthesis** — launch `main-auditor` to merge all evidence into the draft findings register `audit-report/findings-draft.md`.
 4. **Verification** — launch `reviewer1` and `reviewer2` **in parallel**; each independently re-derives every finding and hunts for false negatives. Verdicts go to `audit-report/verdicts-reviewer1.md` and `audit-report/verdicts-reviewer2.md`.
-5. **Final report** — you adjudicate: findings confirmed by at least one reviewer make the report; disputes go back to `main-auditor` for one more pass; then you write `audit-report/REPORT.md`, transcribe the adjudicated results into `audit-report/report-data.json` (schema: `references/report-data.md`), and build the interactive HTML report with `scripts/build_report.py` → `audit-report/REPORT.html`.
+5. **Final report** — you adjudicate: findings confirmed by at least one reviewer make the report; disputes go back to `main-auditor` for one more pass; then you write `audit-report/REPORT.md`, transcribe the adjudicated results into `audit-report/report-data.json` (schema: `references/report-data.md`), build the interactive HTML report with `scripts/build_report.py` → `audit-report/REPORT.html`, and build the MARP presentation decks with `scripts/build_deck.py` → `audit-report/presentation-executive.md` (executive management) + `audit-report/presentation-technical.md` (technical leadership).
 
 The audit mode decides what runs: in **static** mode, skip every phase that needs installs, builds, or execution of the audited software, and mark those checks *not evaluated (static mode)* in the report. See `references/modes.md`.
 
@@ -94,4 +96,5 @@ The audit mode decides what runs: in **static** mode, skip every phase that need
 - All shared state lives in files under `audit-report/`. Do not delete or rewrite evidence files; append corrections instead.
 - Launch independent subagents in the same block so they run concurrently.
 - `REPORT.html` is always generated by `scripts/build_report.py` from `report-data.json` — never hand-write the HTML report.
+- The presentation decks are always generated by `scripts/build_deck.py` from `report-data.json` — never hand-write slides; fix the data and regenerate.
 - Scores come from script output (`scripts/score_dependencies.py` → `scores.json`, `scripts/score_quality.py` → `quality-scores.json`) — never recompute or adjust them ad hoc; fix the data and rerun if a score looks wrong.

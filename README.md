@@ -79,13 +79,15 @@ software_audit/
             │   ├── stats.md               JSON schema + definitions for the quantitative baseline
             │   ├── deps.md                deps-data/scores schemas, license categories, scoring formulas
             │   ├── quality.md             docs/quality/tests/ai schemas, checklists, scoring formulas
-            │   └── crash-hunting.md       crash taxonomy, probe playbook, fan-out protocol, crash-data schema
+            │   ├── crash-hunting.md       crash taxonomy, probe playbook, fan-out protocol, crash-data schema
+            │   └── decks.md               MARP presentation decks: outlines, generation & rendering
             ├── scripts/
             │   ├── build_report.py        builds REPORT.html from report-data.json (stdlib only)
+            │   ├── build_deck.py          builds the MARP decks from report-data.json (stdlib only)
             │   ├── collect_stats.py       collects the baseline: size, LOC/doc/test, per language
             │   ├── score_dependencies.py  scores the dependency data: freshness, vulnerability, license
             │   ├── analyze_code.py        measures duplication, long functions, long files
-            │   └── score_quality.py       scores docs/completeness/quality/patterns/tests/AI readiness
+            │   └── score_quality.py       scores docs/completeness/quality/patterns/tests/AI/cicd/security
             └── assets/
                 └── report-template.html   self-contained interactive report template
 ```
@@ -104,10 +106,13 @@ Shared audit state (context, evidence, findings, verdicts, final report) lives i
 `audit-report/` under the session working directory. Phase 1 also collects the
 **quantitative baseline** (`stats.json` / `stats.md`: total size, lines of code /
 documentation / test, per language) — every later score is computed against these
-numbers. Two final deliverables:
-`REPORT.md` (the full markdown report) and `REPORT.html` (an interactive report —
-dashboard, verification agreement, filterable findings explorer, audit timeline —
-built from `report-data.json` by `scripts/build_report.py`).
+numbers. Final deliverables: `REPORT.md` (the full markdown report),
+`REPORT.html` (an interactive report — dashboard, verification agreement,
+filterable findings explorer, audit timeline — built from `report-data.json`
+by `scripts/build_report.py`), and two **MARP presentation decks** built by
+`scripts/build_deck.py` from the same data: `presentation-executive.md`
+(key findings for executive management) and `presentation-technical.md`
+(depth for technical leadership).
 
 ## Status
 
@@ -145,6 +150,10 @@ Built so far (step-by-step construction, in progress):
 
 The agent fleet is complete: 13 custom agents + the built-in `explore`, covering 13 scored
 dimensions plus stability/security findings, all through the dual-review adjudication pipeline.
+- ✅ MARP presentation decks — `scripts/build_deck.py` + `references/decks.md`:
+  `presentation-executive.md` (management — key findings) and
+  `presentation-technical.md` (technical leadership — depth), generated from
+  `report-data.json` like every other report; rendering via marp-cli is sandbox-only
 
 The finding and verdict formats are defined both in
 `references/orchestration.md` (canonical) and in the agent system prompts — keep them in
