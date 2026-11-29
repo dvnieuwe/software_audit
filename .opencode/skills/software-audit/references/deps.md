@@ -5,8 +5,12 @@ The **`dependency-auditor`** agent (phase 2) inventories every tool and library 
 ```
 dependency-auditor
    ├── reads manifests + lockfiles (+ installs & queries resolved versions in sandbox mode)
-   ├── looks up latest versions, advisories, licenses (registry APIs / web)
-   ├── writes audit-report/deps-data.json          ← raw data (schema below)
+   ├── writes the inventory to audit-report/deps-data.json  ← raw data (schema below)
+   ├── runs scripts/check_advisories.py on deps-data.json
+   │       → audit-report/osv-data.json        ← deterministic OSV.dev lookup, range-checked
+   ├── merges the in-range OSV advisories back into deps-data.json (source: "osv"),
+   │   adds vendor advisories OSV will not carry, and looks up latest versions + licenses
+   │   (registry APIs / web)
    ├── runs scripts/score_dependencies.py
    │       → audit-report/scores.json              ← deterministic scores (schema below)
    └── writes audit-report/evidence/dependencies.md ← evidence + candidate findings
@@ -61,6 +65,25 @@ Static mode is **less exact by design**: manifest ranges cannot be scored as fre
 ```
 
 Only `advisories affecting the used version` belong in `vulnerabilities` — check the affected range, don't name-match.
+
+## Advisory lookups — the deterministic OSV pass
+
+CVE ids and affected ranges are exactly the kind of fact an LLM can hallucinate, so the advisory data is **anchored by a script before the agent's own research is layered on**:
+
+```
+python3 <skill-dir>/scripts/check_advisories.py audit-report/deps-data.json
+        → audit-report/osv-data.json
+```
+
+- Read-only HTTPS queries to OSV.dev (`querybatch` + one `GET /vulns/{id}` per unique advisory) — no install, no execution of the audited software, so it is allowed in **static mode** too.
+- Every returned advisory is **range-checked against the used version** by the script: in-range ones land in `results[].advisories` (ready to merge), ones that do not cover the used version land in `results[].notInRange` — the evidence that the range was checked, not name-matched.
+- Advisories whose ranges cannot be decided (`rangeCheck: "unknown-range"`) are included, flagged, and must be verified by hand before scoring them as anything but `unknown` severity.
+- When the network is unavailable the script writes `vulnCheck: "unavailable"` and exits 0 — the agent then either verifies advisories another way or records `vulnCheck: "unavailable"` in `deps-data.json` (the vulnerability score reads *not evaluated*, never a fake clean).
+- `--replay FILE` runs the same matching code offline against canned responses (tests use this; live queries are not re-run for verification).
+
+**Merge rules:** the agent copies each in-range advisory into the dependency's `vulnerabilities` with `source: "osv"` (id, severity, summary, fixedIn as given — never reworded), then adds vendor advisories OSV does not carry with their own `source`. It must not soften an OSV severity; disagreeing with a severity goes in a note with evidence, not in the data.
+
+`osv-data.json` (schema `software-audit/osv-data@1`) is part of the audit trail: reviewers spot-check it against `deps-data.json` — every `source: "osv"` advisory must be traceable to an in-range entry, and every not-in-range advisory that *looks* affected by name must genuinely not cover the used version.
 
 ## License categories
 
@@ -142,5 +165,5 @@ Phase 5 (orchestrator):
 Reviewers re-derive by:
 
 1. Re-running the script on `audit-report/deps-data.json` → identical scores (deterministic).
-2. Spot-checking the data: is the used version real (lockfile/install evidence)? is each advisory actually in range for that version? is each license category backed by metadata or a LICENSE file?
+2. Spot-checking the data: is the used version real (lockfile/install evidence)? is each advisory actually in range for that version? is each license category backed by metadata or a LICENSE file? Every `source: "osv"` advisory must match an in-range entry in `osv-data.json`; the OSV script is not re-run live (network answers drift) — replay the evidence file instead.
 3. Challenging **category** assignments and **freshness** calls (a wrong `latest` makes everything look stale) — the enriched rows carry the evidence pointers.

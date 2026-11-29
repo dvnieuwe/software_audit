@@ -1,0 +1,46 @@
+{
+  "schema": "software-audit/deps@1",
+  "generated": "2026-11-29T00:00:00+00:00",
+  "target": "crafted input for the osv-advisories replay test",
+  "mode": "static",
+  "vulnCheck": "checked",
+  "ecosystems": ["pip", "npm", "system"],
+  "dependencies": [
+    {
+      "name": "flask", "ecosystem": "pip", "type": "library", "direct": true,
+      "used": { "version": "2.0.1", "resolution": "lockfile" },
+      "latest": { "version": "3.1.0", "released": "2026-09-01" },
+      "vulnerabilities": [],
+      "license": { "spdx": "BSD-3-Clause", "category": "permissive", "source": "registry" }
+    },
+    {
+      "name": "requests", "ecosystem": "pip", "type": "library", "direct": true,
+      "used": { "version": "2.25.1", "resolution": "lockfile" },
+      "latest": { "version": "2.32.0", "released": "2026-05-01" },
+      "vulnerabilities": [],
+      "license": { "spdx": "Apache-2.0", "category": "permissive", "source": "registry" }
+    },
+    {
+      "name": "some-tool", "ecosystem": "npm", "type": "tool", "direct": false,
+      "used": { "version": "1.0.0", "resolution": "lockfile" },
+      "latest": { "version": "2.2.2", "released": "2026-08-01" },
+      "vulnerabilities": [],
+      "license": { "spdx": "MIT", "category": "permissive", "source": "registry" }
+    },
+    {
+      "name": "weird-pkg", "ecosystem": "system", "type": "runtime", "direct": true,
+      "used": { "version": "9.9", "resolution": "manifest-range" },
+      "latest": null,
+      "vulnerabilities": [],
+      "license": { "spdx": null, "category": "unknown", "source": "assumed" }
+    },
+    {
+      "name": "range-only", "ecosystem": "pip", "type": "library", "direct": true,
+      "used": { "version": null, "resolution": "manifest-range" },
+      "latest": { "version": "2.0.0" },
+      "vulnerabilities": [],
+      "license": { "spdx": "MIT", "category": "permissive", "source": "registry" }
+    }
+  ],
+  "notes": ["crafted: resolved pip/npm versions + one unresolvable ecosystem + one manifest range"]
+}

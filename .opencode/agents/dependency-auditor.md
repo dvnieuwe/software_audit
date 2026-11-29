@@ -55,10 +55,16 @@ You are **dependency-auditor**, the tools & libraries agent in a multi-agent sof
 ### 3. For each entry, look up
 
 - **Latest version** — registry APIs where reachable (`pypi.org/pypi/<pkg>/json`, `registry.npmjs.org/<pkg>`, `crates.io/api/v1/crates/<crate>`, `rubygems.org/api/v1/gems/<gem>/json`, …) or the web. Include the release date when the API shows it.
-- **Known advisories** affecting the **used** version — OSV / GitHub Advisories / NVD / vendor advisories via `webfetch`/`websearch`; in sandbox mode you may additionally run a scanner if installable (`npm audit --json`, `pip-audit -r requirements.txt` — time-boxed, offline-safe). Record each advisory's id, severity, fixed-in version, and **source**. If the used version is **not** in an affected range, it does not count as affected — check the range, don't just match names.
+- **Known advisories affecting the used version** — **run the deterministic OSV pass first** (read-only, allowed in both modes):
+
+  ```
+  python3 <skill-dir>/scripts/check_advisories.py <audit-dir>/deps-data.json --out <audit-dir>/osv-data.json
+  ```
+
+  It queries OSV.dev, **range-checks every returned advisory against the used version**, and writes `osv-data.json`: in-range advisories under `advisories` (merge them into `deps-data.json` verbatim with `source: "osv"`), excluded ones under `notInRange` (cite them as evidence the ranges were checked). `rangeCheck: "unknown-range"` entries need hand-verification before anything but `unknown` severity. Then add vendor advisories OSV will not carry (distro trackers, vendor bulletins) with their own `source` — each with id, severity, fixed-in. In sandbox mode you may additionally run a scanner if installable (`npm audit --json`, `pip-audit -r requirements.txt` — time-boxed, offline-safe). If the used version is **not** in an affected range, it does not count as affected — check the range, don't just match names.
 - **License** — registry metadata (npm `license` field, PyPI classifiers), the package's own LICENSE file (visible in installed/vendor dirs in sandbox mode), or the web (SPDX). Set `spdx` and `category` per the mapping table in `references/deps.md`. Only set a category you verified; otherwise `"unknown"` — an unverifiable license is a risk, not a benefit.
 
-If advisory lookups are genuinely impossible (no network for it), set `vulnCheck: "unavailable"` on the data file — the vulnerability score then reports **not evaluated** instead of lying with a clean score.
+If advisory lookups are genuinely impossible (no network for it — the OSV script said `vulnCheck: "unavailable"` **and** your own lookups failed too), set `vulnCheck: "unavailable"` on the data file — the vulnerability score then reports **not evaluated** instead of lying with a clean score.
 
 ### 4. Scores
 
@@ -72,9 +78,10 @@ It computes the three scores **deterministically** (formulas in `references/deps
 
 ### 5. Write
 
-1. `audit-report/deps-data.json` — the data, schema in `references/deps.md`.
-2. `audit-report/scores.json` — script output, unmodified.
-3. `audit-report/evidence/dependencies.md` — your evidence (where each version came from, which advisories you ruled in/out and why) plus **candidate findings** in the standard finding format for everything significant: each affected version (severity from the advisory), each license that could be a problem (category `licensing`), badly stale direct dependencies or runtimes (major-behind), unknown/unverifiable licenses. Quantify against `stats.json` where it helps (e.g. "14 of 22 dependencies are at least a minor behind").
+1. `audit-report/deps-data.json` — the data, schema in `references/deps.md` (OSV advisories merged in, `source: "osv"`).
+2. `audit-report/osv-data.json` — script output, unmodified (part of the audit trail).
+3. `audit-report/scores.json` — script output, unmodified.
+4. `audit-report/evidence/dependencies.md` — your evidence (where each version came from, which advisories you ruled in/out and why — cite `osv-data.json`'s `notInRange` entries for the ruled-out ones) plus **candidate findings** in the standard finding format for everything significant: each affected version (severity from the advisory), each license that could be a problem (category `licensing`), badly stale direct dependencies or runtimes (major-behind), unknown/unverifiable licenses. Quantify against `stats.json` where it helps (e.g. "14 of 22 dependencies are at least a minor behind").
 
 ## Report back
 
