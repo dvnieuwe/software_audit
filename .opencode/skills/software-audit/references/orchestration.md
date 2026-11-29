@@ -13,7 +13,7 @@ Phases, subagent registry, and the shared data formats. The orchestrator runs th
 | 2 | Task audits | registered task subagents, in parallel where independent | `audit-report/evidence/<task>.md` |
 | 3 | Synthesis | `main-auditor` | `audit-report/findings-draft.md` |
 | 4 | Verification | `reviewer1` + `reviewer2`, in parallel | `audit-report/verdicts-reviewer1.md`, `audit-report/verdicts-reviewer2.md` |
-| 5 | Final report | orchestrator (adjudication) + `main-auditor` for disputes | `audit-report/REPORT.md`, `report-data.json`, `REPORT.html`, `presentation-executive.md`, `presentation-technical.md` |
+| 5 | Final report | orchestrator (adjudication) + `main-auditor` for disputes | `verdict-coverage.json`, `REPORT.md`, `report-data.json`, `REPORT.html`, `presentation-executive.md`, `presentation-technical.md` |
 
 ### Phase 0 — Startup & lifecycle
 
@@ -70,8 +70,10 @@ The **quality audits** produce their own machine-readable data (schemas & formul
 - `performance-auditor` → `perf-data.json` — hot-path analysis (N+1, blocking IO, unbounded work); sandbox adds time-boxed measurements on the built system
 - `architecture-auditor` → `arch-data.json` — runs `scripts/analyze_arch.py` → `arch-analysis.json` (import graph, fan-in/fan-out, cycles), then judges layering, boundaries, coupling, data model
 - `accessibility-auditor` → `a11y-data.json` — WCAG basics on templates/components; `applicable: false` (no UI) → not evaluated
+- `compliance-auditor` → `compliance-data.json` — privacy & regulatory exposure at the code level: personal data inventory, data flows & egress, logging hygiene, retention & deletion, consent/documentation claims, jurisdiction hints; findings are code facts, never legal conclusions
+- `observability-auditor` → `ops-data.json` — observability & ops readiness: structured logging, error reporting, metrics, tracing, alerting, health checks, security-event trails
 
-**After all task agents finish**, the orchestrator runs `python3 <skill-dir>/scripts/score_quality.py audit-report` → `audit-report/quality-scores.json` — the thirteen quality dimensions (documentation, doc-code-match, completeness, code-quality, patterns, test-coverage, ai-readiness, build-instructions, ci-cd, security, performance, architecture, accessibility). One run, single writer, after the data is complete. **Exception — delta audits do not run it at all**: data gathered on a subset would produce fake whole-project scores; the quality dimensions read *not evaluated (delta scope)* and `quality-scores.json` stays absent (`audit_state.py` knows not to expect it when `plan.json` says delta). Dependency scoring is unaffected (manifest-global).
+**After all task agents finish**, the orchestrator runs `python3 <skill-dir>/scripts/score_quality.py audit-report` → `audit-report/quality-scores.json` — the fifteen quality dimensions (documentation, doc-code-match, completeness, code-quality, patterns, test-coverage, ai-readiness, build-instructions, ci-cd, security, performance, architecture, accessibility, compliance, observability). One run, single writer, after the data is complete. **Exception — delta audits do not run it at all**: data gathered on a subset would produce fake whole-project scores; the quality dimensions read *not evaluated (delta scope)* and `quality-scores.json` stays absent (`audit_state.py` knows not to expect it when `plan.json` says delta). Dependency scoring is unaffected (manifest-global).
 
 ### Phase 3 — Synthesis
 `main-auditor` reads all evidence files, cross-cuts them (patterns that only appear across files), hunts false negatives, deduplicates, and writes `audit-report/findings-draft.md` — the single findings register in the standard format. Within each severity tier, findings from the user's priority areas (per `audit-context.md`) come first.
@@ -83,8 +85,13 @@ In a **re-audit**, it also merges `fix-status.json`: an unfixed previous finding
 
 Lifecycle additions, same bar: in a **re-audit** each reviewer additionally re-derives the fix-status claims (`fixed` / `not-fixed` from the current code — a wrong `fixed` is as bad as a false finding). In a **delta**, each reviewer verifies the changed findings at their integration points — the impact modules and seams — not just in the changed lines. On a **resume**, verdicts re-run only for a missing reviewer, unless synthesis re-ran (then both re-run: verdicts against a rewritten register are stale).
 
+**Coverage is machine-checked.** The moment both verdict files exist, run `python3 <skill-dir>/scripts/check_verdicts.py audit-report` → `audit-report/verdict-coverage.json` (exit 0 = complete, 1 = gaps). A verdict a reviewer never wrote is not a verdict — *dual review that cannot be shown to have happened did not happen*:
+- **missing** (a register finding without a verdict block from a reviewer) → send the reviewer the finding ids and have it complete the pass;
+- **orphans** (a verdict for an id not in the register) → synthesis renumbered after review, or the verdicts are stale — reconcile via `main-auditor` before adjudication;
+- **duplicates / malformed** → the reviewer fixes its own file.
+
 ### Phase 5 — Final report
-The orchestrator merges both verdict files:
+The orchestrator merges both verdict files — **only after `check_verdicts.py` exits 0** (the coverage file is part of the audit trail and cited in the report's method section):
 - **confirmed** (or adjusted with agreement) → into the report with its verdict trail
 - **disputed / insufficient-evidence** → back to `main-auditor` for one adjudication pass; drop or downgrade per the result
 - **false negatives from the reviewers** → new findings, routed through one verification pass by the *other* reviewer
@@ -122,6 +129,8 @@ Then build the MARP presentation decks (outlines & rules: `references/decks.md`)
 | `performance-auditor` | inherits session model | subagent | Hot paths & measurements → `perf-data.json` (phase 2) | defined |
 | `architecture-auditor` | inherits session model | subagent | Import graph + structure judgment → `arch-data.json` (phase 2) | defined |
 | `accessibility-auditor` | inherits session model | subagent | WCAG basics on the UI, n/a without UI → `a11y-data.json` (phase 2) | defined |
+| `compliance-auditor` | inherits session model | subagent | Privacy & regulatory exposure at the code level: personal data, egress, log hygiene, retention, doc claims → `compliance-data.json` (phase 2) | defined |
+| `observability-auditor` | inherits session model | subagent | Observability & ops readiness: logging, error reporting, metrics, tracing, alerting, health checks → `ops-data.json` (phase 2) | defined |
 
 The fleet is complete — no placeholders remain. New agents are added as `.opencode/agents/<name>.md` and registered here with their model and permissions.
 
@@ -133,7 +142,7 @@ Every candidate finding, in evidence files and in `findings-draft.md`, uses exac
 ## AUD-<nn> — <short title>
 
 - **Severity**: critical | high | medium | low | info
-- **Category**: security | dependencies | code-quality | documentation | tests | licensing | secrets | build | runtime | stability | cicd | performance | accessibility | ai-readiness | other
+- **Category**: security | dependencies | code-quality | documentation | tests | licensing | secrets | build | runtime | stability | cicd | performance | accessibility | compliance | observability | ai-readiness | other
 - **Confidence**: high | medium | low
 - **Evidence**: <path:line, lock-file entry, or captured command + output>
 - **Impact**: <what an attacker/breakage gains, concretely>
@@ -181,6 +190,7 @@ audit-report/
 ├── changed-files.json      # delta inventory: changed files, impact scope, seams (phase 1, delta only)
 ├── evidence/               # task agents' raw evidence + candidate findings (phase 2)
 ├── deps-data.json          # dependency & tooling data (phase 2) — schema: references/deps.md
+├── osv-data.json           # OSV.dev advisory lookup (phase 2) — written by scripts/check_advisories.py
 ├── scores.json             # dependency scores (phase 2) — written by scripts/score_dependencies.py
 ├── analysis.json           # deterministic code metrics (phase 2) — written by scripts/analyze_code.py
 ├── build-data.json          # sandbox build & run data (phase 2) — schema: references/quality.md
@@ -193,14 +203,17 @@ audit-report/
 ├── arch-analysis.json       # import-graph metrics (phase 2) — written by scripts/analyze_arch.py
 ├── arch-data.json           # architecture data (phase 2) — schema: references/quality.md
 ├── a11y-data.json           # accessibility data (phase 2) — schema: references/quality.md
+├── compliance-data.json     # privacy & regulatory exposure data (phase 2) — schema: references/quality.md
+├── ops-data.json            # observability & ops-readiness data (phase 2) — schema: references/quality.md
 ├── tests-data.json         # test coverage data (phase 2) — schema: references/quality.md
 ├── ai-data.json            # AI-readiness data (phase 2) — schema: references/quality.md
 ├── fix-status.json         # re-audit fix verification (phase 2, re-audit only) — schema: references/lifecycle.md
 ├── failures.json           # append-only register of subagent failures/timeouts (any phase)
-├── quality-scores.json     # the thirteen quality scores — written by scripts/score_quality.py (absent in delta audits)
+├── quality-scores.json     # the fifteen quality scores — written by scripts/score_quality.py (absent in delta audits)
 ├── findings-draft.md      # main auditor's findings register (phase 3)
 ├── verdicts-reviewer1.md   # reviewer 1 (phase 4)
 ├── verdicts-reviewer2.md   # reviewer 2 (phase 4)
+├── verdict-coverage.json   # machine-checked dual-review coverage (phase 4→5) — written by scripts/check_verdicts.py
 ├── REPORT.md              # final adjudicated report (phase 5)
 ├── report-data.json       # structured adjudicated results — feeds the HTML report
 ├── REPORT.html            # interactive report — built by scripts/build_report.py

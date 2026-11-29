@@ -85,11 +85,11 @@ The mode (static/sandbox) and the lifecycle are orthogonal; a resume keeps the r
 
 ## Tailoring
 
-Step 0 asks *why* before *how*: the **goals** (security? release readiness?
-maintainability? dependencies? performance? — or full spectrum) set where the agents dig
-deepest and what the report's fix-first list leads with, and the **depth** picks a
-**quick scan** (risk core — security, dependencies, code quality — plus the priority
-areas; everything else reported as *out of scope*) or a **full audit** (the whole fleet).
+Step 0 asks *why* before *how*: the **goals** (security & privacy? release readiness?
+maintainability? dependencies? performance & operations? — or full spectrum) set where
+the agents dig deepest and what the report's fix-first list leads with, and the **depth**
+picks a **quick scan** (risk core — security, dependencies, code quality — plus the
+priority areas; everything else reported as *out of scope*) or a **full audit** (the whole fleet).
 Either way the tailoring changes emphasis, never the facts: severities, confidences, and
 scores stay evidence-based, and every finding still passes both reviewers.
 
@@ -116,7 +116,9 @@ software_audit/
     │   ├── security-auditor.md            inherits session model — secrets, auth, injection, crypto, config
     │   ├── performance-auditor.md         inherits session model — hot paths + sandbox measurements
     │   ├── architecture-auditor.md        inherits session model — import graph + structure judgment
-    │   └── accessibility-auditor.md       inherits session model — WCAG basics; n/a without a UI
+    │   ├── accessibility-auditor.md       inherits session model — WCAG basics; n/a without a UI
+    │   ├── compliance-auditor.md          inherits session model — privacy & regulatory exposure at the code level
+    │   └── observability-auditor.md      inherits session model — logging, metrics, alerting, health checks
     └── skills/
         └── software-audit/
             ├── SKILL.md                   ← the orchestrator skill (entry point)
@@ -137,10 +139,12 @@ software_audit/
             │   ├── build_deck.py          builds the MARP decks from report-data.json (stdlib only)
             │   ├── collect_stats.py       collects the baseline: size, LOC/doc/test, per language
             │   ├── score_dependencies.py  scores the dependency data: freshness, vulnerability, license
+            │   ├── check_advisories.py   deterministic OSV.dev advisory lookup, range-checked (static-mode safe)
             │   ├── analyze_code.py        measures duplication, long functions, long files
             │   ├── analyze_arch.py        import graph: fan-in/fan-out, cycles, edgeList, hotspots
             │   ├── detect_layout.py       single-repo / monorepo / multi-repo detection
-            │   ├── score_quality.py       scores docs/completeness/quality/patterns/tests/AI/cicd/security/perf/arch/a11y
+            │   ├── score_quality.py       scores the fifteen quality dimensions
+            │   ├── check_verdicts.py      machine-checks dual-review coverage before adjudication
             │   ├── audit_state.py          detects fresh / interrupted / complete audits + the resume plan
             │   ├── pin_revision.py          pins the audited revision (git commit + dirty state, or tree fingerprint)
             │   └── collect_changes.py      delta inventory: changed files, impact scope, seams
@@ -212,20 +216,40 @@ Built so far (step-by-step construction, in progress):
 - ✅ Accessibility audit — `accessibility-auditor` agent: WCAG basics on templates and
   components; `applicable: false` (no UI) → not evaluated → `a11y-data.json`, scored as
   **accessibility**
+- ✅ Privacy & compliance audit — `compliance-auditor` agent: personal data inventory,
+  data flows & egress, logging hygiene, retention & deletion, consent/documentation
+  claims, jurisdiction hints — code-level exposure facts, never legal conclusions →
+  `compliance-data.json`, scored as **compliance**
+- ✅ Observability & ops-readiness audit — `observability-auditor` agent: structured
+  logging, error reporting, metrics, tracing, alerting, health checks, security-event
+  trails → `ops-data.json`, scored as **observability**
+- ✅ Deterministic OSV advisory lookup — `scripts/check_advisories.py`: batch-queries
+  OSV.dev for every resolved dependency and **range-checks each advisory against the
+  used version** (excluded ids are kept as not-in-range evidence; undecidable ranges
+  surface as unknown-range; network down → `vulnCheck: "unavailable"`, the honest
+  not-evaluated path). Read-only HTTPS → allowed in static mode; CVE data is anchored
+  by a script, not typed from model memory. `--replay` runs the same matching offline.
+- ✅ Verdict-coverage checker — `scripts/check_verdicts.py`: between the reviewers and
+  adjudication, machine-verifies that every register finding carries a verdict block
+  from **both** reviewers — missing ids go back to the reviewer, orphan ids (synthesis
+  renumbered after review) back to `main-auditor`, duplicates/malformed blocks flagged;
+  exit 1 blocks the report. Dual review that cannot be shown to have happened did not
+  happen.
 - ✅ Repo layout detection — `scripts/detect_layout.py` in phase 0 classifies the target
   as single-repo, monorepo, or multi-repo (a folder of repos, each subfolder its own repo);
   monorepo/multi-repo follow-up scope question + per-repo sequential audits into
   `audit-report/<repo-name>/` with a final `SUMMARY.md` (`references/multi-repo.md`)
 
-The agent fleet is complete: 16 custom agents + the built-in `explore`, covering 16 scored
+The agent fleet is complete: 18 custom agents + the built-in `explore`, covering 18 scored
 dimensions plus stability/security findings, all through the dual-review adjudication pipeline.
 - ✅ MARP presentation decks — `scripts/build_deck.py` + `references/decks.md`:
   `presentation-executive.md` (management — key findings) and
   `presentation-technical.md` (technical leadership — depth), generated from
   `report-data.json` like every other report; rendering via marp-cli is sandbox-only
 - ✅ End-to-end test fixture — `tests/`: a deliberately flawed sample repo
-  (`tests/fixture`, ~33 planted issues incl. secrets in git history), a
-  deterministic 18-test regression suite over every script with hand-verified
+  (`tests/fixture`, ~37 planted issues incl. secrets in git history and absence
+  seeds for logging/retention), a
+  deterministic 20-test regression suite over every script with hand-verified
   golden values (`python3 tests/run_tests.py`), crafted data covering every
   scoring branch, and a ground-truth grader that scores live audits of the
   fixture by recall (`tests/grade_report.py`) — see `tests/README.md`

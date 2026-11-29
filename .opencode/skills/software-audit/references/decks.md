@@ -32,7 +32,7 @@ Decision-oriented: what happened, how bad it is, what to do. Minimal jargon, no 
 
 Depth for engineering leadership: how the audit ran, all the numbers, evidence per finding.
 
-1. Title · 2. Scope & method (lifecycle, mode, model lineup, audited revision, baseline stats; in a delta: base → head, files by status, impact modules, seams) · 3. Full scorecard (all 16 dimensions) · 4. Dependencies & advisories · 5. License posture & concerns · 6. Fix verification *(re-audit)* — per-finding status table + score trend · 6+. Findings by severity — critical/high with evidence + fix, medium/low/info compact · 11. Rejected findings + why · 12. Verification — per-reviewer verdict counts, agreement · 13. False negatives + dispositions · 14. Not evaluated (incl. delta scope / agent failed reasons) · 15. Audit timeline · 16. Appendix (file index)
+1. Title · 2. Scope & method (lifecycle, mode, model lineup, audited revision, baseline stats; in a delta: base → head, files by status, impact modules, seams) · 3. Full scorecard (all 18 dimensions) · 4. Dependencies & advisories · 5. License posture & concerns · 6. Fix verification *(re-audit)* — per-finding status table + score trend · 6+. Findings by severity — critical/high with evidence + fix, medium/low/info compact · 11. Rejected findings + why · 12. Verification — per-reviewer verdict counts, agreement · 13. False negatives + dispositions · 14. Not evaluated (incl. delta scope / agent failed reasons) · 15. Audit timeline · 16. Appendix (file index)
 
 ## Rules
 

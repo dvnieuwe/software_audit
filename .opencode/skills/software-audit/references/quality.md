@@ -1,6 +1,6 @@
 # quality.md — documentation, code quality, tests & AI-readiness audit
 
-Ten task agents (phase 2) cover the thirteen quality dimensions. Data flows like the dependency scores: **agents gather evidenced data into JSON, scripts compute every score**.
+Twelve task agents (phase 2) cover the fifteen quality dimensions. Data flows like the dependency scores: **agents gather evidenced data into JSON, scripts compute every score**.
 
 **Delta audits do not produce quality scores** (`references/lifecycle.md`): task agents in a delta run are scoped to the changed files + impact modules, so their data describes a subset — scoring the whole project from it would be fake. `score_quality.py` is not run; `quality-scores.json` stays absent; the quality dimensions read *not evaluated (delta scope)*. Dependency scoring is unaffected (manifest-global facts).
 
@@ -15,6 +15,8 @@ security-auditor ──────► security-data.json ───────�
 performance-auditor ───► perf-data.json ────────────────┤
 architecture-auditor ──► arch-data.json ◄── scripts/analyze_arch.py → arch-analysis.json
 accessibility-auditor ─► a11y-data.json ───────────────┤   (no UI → applicable:false → not evaluated)
+compliance-auditor ────► compliance-data.json ──────────┤
+observability-auditor ─► ops-data.json ────────────────┤
 audit-report/stats.json (phase 1 baseline) ───────────┤
                                                       ▼
                         scripts/score_quality.py → audit-report/quality-scores.json
@@ -263,6 +265,58 @@ When applicable:
 
 Severity: core flow unusable by keyboard/screen reader → `high`; systematic form/label or heading failures → `medium`; isolated instances → `low`.
 
+## compliance-data.json — compliance-auditor
+
+Privacy & regulatory exposure, audited **at the code level** (never legal conclusions): personal data inventory, data flows & egress, logging hygiene, retention & deletion, consent & documentation claims, jurisdiction hints. Near-identical work in static and sandbox mode (sandbox may additionally exercise the system with synthetic data to observe what actually lands in logs and stores).
+
+```jsonc
+{
+  "schema": "software-audit/compliance@1",
+  "generated": "ISO", "target": "…", "mode": "static | sandbox",
+  "areas": [
+    { "area": "personal data inventory", "checked": true, "issues": 1, "evidence": "storage/db.py:11 — owner column, user column in audit_log" },
+    { "area": "retention & deletion", "checked": true, "issues": 1, "evidence": "no purge path for audit rows anywhere in storage/" },
+    { "area": "consent & lawful basis", "checked": false, "reason": "no documented policy to check claims against" }
+  ],
+  "issues": [
+    { "id": "COMP-1", "severity": "medium", "title": "user activity recorded permanently with no retention limit or per-user deletion path",
+      "evidence": "core/audit.py:7 — INSERT into audit_log, no purge anywhere" }
+  ],
+  "postureRating": 5,      // 0-10, evidence-backed via the area results
+  "notes": ["code-level exposure review — regulatory interpretation requires counsel"]
+}
+```
+
+Rules: every issue is a **code fact** with `path:line` evidence, phrased as exposure, not as a legal verdict. Severity: sensitive personal data leaving the system unprotected (or no deletion capability at all) → `high`; unbounded retention of identifiable data, PII in logs, doc-claims contradicted by code → `medium`; documentation gaps → `low`. A project that genuinely processes no personal data reports clean areas with the reasons, not padded issues. `checked: false` areas are noted, never silently clean. Advisories stay in `deps-data.json`, auth strength in `security-data.json` — referenced here, not duplicated.
+
+## ops-data.json — observability-auditor
+
+Observability & ops readiness: can the people running this system answer "is it working, and when it isn't — why?" Mostly file analysis — near-identical work in both modes; sandbox may exercise the running system to observe what actually appears in logs/metrics/health endpoints.
+
+```jsonc
+{
+  "schema": "software-audit/ops@1",
+  "generated": "ISO", "target": "…", "mode": "static | sandbox",
+  "areas": [
+    { "area": "structured logging", "checked": true, "issues": 1, "evidence": "no logging module usage anywhere in web/ or core/" },
+    { "area": "error reporting", "checked": true, "issues": 0, "evidence": "flask default tracebacks on 500s" },
+    { "area": "metrics", "checked": true, "issues": 1, "evidence": "no metrics export anywhere" },
+    { "area": "tracing", "checked": true, "issues": 0, "evidence": "single service — tracing n/a, noted" },
+    { "area": "alerting & dashboards", "checked": false, "reason": "no deployment config in repo to hold alerts" },
+    { "area": "health checks", "checked": true, "issues": 1, "evidence": "no /health or readiness route in web/app.py" },
+    { "area": "security-event trails", "checked": true, "issues": 1, "evidence": "audit rows exist (core/audit.py) but admin actions unlogged" }
+  ],
+  "issues": [
+    { "id": "OPS-1", "severity": "high", "title": "the service emits no logs at all — failures are invisible in production",
+      "evidence": "grep for logging across web/ core/ storage/: only print() in scripts/" }
+  ],
+  "postureRating": 2,      // 0-10, evidence-backed via the area results
+  "notes": ["…"]
+}
+```
+
+Rules: severity — failures invisible in production (no logging, errors swallowed, no health check on a long-running service) → `high`; partial gaps (prose logs, hot paths unmeasured, no correlation ids) → `medium`; polish (missing runbook) → `low`. Rate what the artifact is: a CLI library needs less observability than a service — note that, don't pad. Crash *causes* belong to `crash-hunter`, auth strength to `security-auditor`, the data-protection aspect of logged content to `compliance-auditor` — reference their data instead of duplicating it. `checked: false` areas are noted, never silently clean.
+
 ## scores — formulas
 
 All scores 0–10 (10 best). Labels: `good` ≥ 8.5, `ok` ≥ 7, `attention` ≥ 5, `poor` < 5, `not evaluated` when the data is missing. None-values drop out of weighted mixes and reweight the rest.
@@ -282,6 +336,8 @@ All scores 0–10 (10 best). Labels: `good` ≥ 8.5, `ok` ≥ 7, `attention` ≥
 | `performance` | same blend as security: 0.5 × posture rating + 0.5 × issue score (shared issue-penalty table) |
 | `architecture` | same blend: 0.5 × architecture rating + 0.5 × issue score (shared issue-penalty table) |
 | `accessibility` | `applicable: false` (no UI) → not evaluated; otherwise same blend: 0.5 × rating + 0.5 × issue score (shared issue-penalty table) |
+| `compliance` | same blend: 0.5 × compliance posture rating + 0.5 × issue score (shared issue-penalty table) |
+| `observability` | same blend: 0.5 × observability posture rating + 0.5 × issue score (shared issue-penalty table) |
 
 `overall` = mean of the evaluated dimensions. A dimension whose agent data file is missing is **not evaluated** — the stats baseline only *modulates* dimensions whose agent actually ran (documentation needs at least one agent rating; test-coverage needs `tests-data.json`). **Never recompute or adjust scores by hand** — wrong-looking score means wrong data: fix the data file and rerun. Reviewers re-derive by re-running `score_quality.py` on the same audit dir.
 

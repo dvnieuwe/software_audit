@@ -41,7 +41,7 @@ python3 scripts/build_report.py audit-report/report-data.json audit-report/REPOR
       "id": "AUD-01",
       "title": "short title",
       "severity": "critical | high | medium | low | info",
-      "category": "security | dependencies | code-quality | documentation | tests | licensing | secrets | build | runtime | stability | cicd | performance | accessibility | ai-readiness | other",
+      "category": "security | dependencies | code-quality | documentation | tests | licensing | secrets | build | runtime | stability | cicd | performance | accessibility | compliance | observability | ai-readiness | other",
       "confidence": "high | medium | low",
       "evidence": "path:line / lock entry / command + output — plain text, backticks for code",
       "impact": "what an attacker or breakage gains, concretely",
@@ -118,6 +118,8 @@ python3 scripts/build_report.py audit-report/report-data.json audit-report/REPOR
       "security":      { "score": 6.9, "label": "…", "detail": "…" },
       "performance":   { "score": 6.0, "label": "…", "detail": "…" },
       "architecture":  { "score": 7.3, "label": "…", "detail": "…" },
+      "compliance":    { "score": 5.5, "label": "…", "detail": "…" },
+      "observability": { "score": 4.2, "label": "…", "detail": "…" },
       "accessibility": { "score": null, "label": "not evaluated", "detail": "not applicable — CLI tool, no UI" }
     },
     "overall": { "score": 6.9, "label": "…", "detail": "mean of the evaluated dimensions" }
@@ -154,7 +156,7 @@ Only `meta` and `findings` are required; every other section may be an empty arr
 - **meta.lifecycle** — `fresh` (default when omitted), `resume`, `re-audit`, or `delta`. `meta.auditedRevision` / `previousReport` / `deltaBase` are copied verbatim from `revision.json` / `plan.json`.
 - **reaudit** — re-audit only, omitted otherwise. `fixStatuses` transcribes `fix-status.json` (the synthesis-merged version, with `currentId` links); `summary` counts the statuses (they must sum to the previous kept-findings count); `scoreTrend` carries **both reports' dimension values verbatim** — previous from the previous report-data.json, current from this audit's scores. The displayed difference is arithmetic on copied values, never a recomputed score.
 - **delta** — delta only, omitted otherwise. Every number is copied verbatim from `audit-report/changed-files.json` — no recomputation, no rounding.
-- **scores** — assembled by the orchestrator in phase 5: `dimensions` = union of `audit-report/scores.json` (dependency: freshness / vulnerability / license — from `scripts/score_dependencies.py`, formulas in `references/deps.md`) and `audit-report/quality-scores.json` (quality: documentation / doc-code-match / completeness / code-quality / patterns / test-coverage / ai-readiness — from `scripts/score_quality.py`, formulas in `references/quality.md`); `overall` = mean of **all** evaluated dimension scores, rounded to 1 decimal, labeled with the shared thresholds (≥ 8.5 good, ≥ 7 ok, ≥ 5 attention, < 5 poor, else `not evaluated`). Per-dimension values are copied **verbatim** — never recompute or adjust them; a mismatch means data was faked, and the HTML shows them from here. The section may be omitted when no scoring ran; then the HTML renders a "no scores" note instead.
+- **scores** — assembled by the orchestrator in phase 5: `dimensions` = union of `audit-report/scores.json` (dependency: freshness / vulnerability / license — from `scripts/score_dependencies.py`, formulas in `references/deps.md`) and `audit-report/quality-scores.json` (quality: the fifteen dimensions of `references/quality.md` — documentation, doc-code-match, completeness, code-quality, patterns, test-coverage, ai-readiness, build-instructions, ci-cd, security, performance, architecture, accessibility, compliance, observability — from `scripts/score_quality.py`); `overall` = mean of **all** evaluated dimension scores, rounded to 1 decimal, labeled with the shared thresholds (≥ 8.5 good, ≥ 7 ok, ≥ 5 attention, < 5 poor, else `not evaluated`). Per-dimension values are copied **verbatim** — never recompute or adjust them; a mismatch means data was faked, and the HTML shows them from here. The section may be omitted when no scoring ran; then the HTML renders a "no scores" note instead.
 - **dependencies** — the enriched per-dependency rows from `scores.json` (`name`, `ecosystem`, `type`, `direct`, `used`, `resolution`, `latest`, `freshness.status/points`, `vulnerabilities`, `license`, `concern`). Copy them verbatim — the Scores section's dependency table renders from here. Schemas, lookup rules, and formulas: `references/deps.md`.
 - **auditLog** — one entry per phase as it actually ran (`agent` + `model` used); feeds the timeline.
 

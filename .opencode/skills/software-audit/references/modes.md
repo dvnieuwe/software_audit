@@ -52,7 +52,9 @@ Static mode is enforced by **instruction, not by permissions**: the analysis age
 | ----- | ------ | ------- |
 | Recon (`explore`) | runs | runs |
 | Baseline statistics (`stats-collector`) | runs (read-only script) | runs |
-| Static task audits (security, deps, licenses, docs, code quality, architecture, AI readiness, CI/CD, accessibility) | run | run — evidence gets *more* precise where tooling needs deps installed (e.g. type-checking); do installs where needed |
+| Static task audits (security, deps, licenses, docs, code quality, architecture, AI readiness, CI/CD, accessibility, compliance, observability) | run | run — evidence gets *more* precise where tooling needs deps installed (e.g. type-checking); do installs where needed |
+| Privacy & compliance (`compliance-auditor`) | file analysis only — what the code stores, sends, logs, and documents | sandbox adds: exercise the system with synthetic data (no real personal data) to observe what actually lands in logs and stores |
+| Observability (`observability-auditor`) | file analysis of logging/metrics/alerting wiring | sandbox adds: start the built system and observe what actually appears in logs, metrics endpoints, and health checks |
 | Performance (`performance-auditor`) | hot-path code analysis only — no measurements | adds time-boxed measurements on the built system (startup, representative flow, small local concurrency probe) |
 | Test suite run & coverage (`test-coverage-auditor`) | approximated: test-to-code ratio + critical-gap analysis | runs — actual coverage % when tooling exists (reuses the build-run pass's capture when present) |
 | Complete build & run per repo instructions (`build-run-auditor`) | *not evaluated (static mode)* | runs **first** in phase 2 — install, build, run, tests with coverage; deviations feed the `build-instructions` score |

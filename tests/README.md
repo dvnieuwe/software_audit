@@ -15,7 +15,7 @@ exercise the whole skill against it. Two layers, one fixture:
    script, template, or schema before a real audit does.
 
 2. **Live-audit benchmark** — the real thing, with the LLM agent fleet.
-   The fixture has ~33 planted issues (`tests/expected-findings.json`);
+   The fixture has ~37 planted issues (`tests/expected-findings.json`);
    a good audit finds them. Run the skill against the fixture, then grade
    the finished report to get a recall score:
 
@@ -38,6 +38,8 @@ tests/
 ├── fixture/                 the tasks-api sample repo (audit target)
 │   ├── core/  storage/  web/   seeded flaws: secrets, md5, alg=none, SQLi,
 │   │                            yaml.load, div-by-zero, recursion, N+1, …
+│   │                            plus absence seeds: zero logging, no health
+│   │                            endpoint, audit trail with no retention
 │   ├── templates/index.html     seeded a11y failures (no alt/label/lang)
 │   ├── tests/test_api.py        3 happy-path tests, security paths untested
 │   ├── docs/, README.md         seeded doc mismatches (run.py, 80%, plugins)
@@ -46,7 +48,9 @@ tests/
 │   └── requirements.txt         flask 2.0.1, PyYAML 5.3.1 (real CVEs)
 └── data/                    crafted agent-data files (what the LLM agents
     ├── deps-data.json          would have written) — every scoring branch
-    ├── quality-full/           all 10 quality data files (sandbox flavor)
+    ├── osv-deps-input.json     crafted deps for the OSV replay test
+    ├── osv-replay.json         canned OSV.dev responses (offline, deterministic)
+    ├── quality-full/           all 12 quality data files (sandbox flavor)
     ├── quality-minimal/        static flavor: missing files, a11y n/a
     ├── sample-report/          a complete phase-5 report-data.json + stats
     ├── sample-reaudit/          a finished re-audit: fix statuses + score trend
@@ -68,13 +72,15 @@ keys — fake, but pattern-real.
 | `code-metrics` | `analyze_code.py`: the 59-line `reconcile` function, `fmt_task` duplication (6 blocks / 22 lines) |
 | `arch-graph` | `analyze_arch.py`: 4 modules, the core↔storage cycle, fan-in hotspots, external imports, `edgeList` for the delta impact scope |
 | `deps-scoring` | `score_dependencies.py`: every freshness status, the −6/dep advisory cap, all license categories, weak-copyleft-with-note concern, unknown-severity advisory, computed notes |
-| `quality-scoring-full` | `score_quality.py` with all data files: 13 dimension scores + overall, hand-verified against the documented formulas |
+| `quality-scoring-full` | `score_quality.py` with all data files: 15 dimension scores + overall, hand-verified against the documented formulas |
 | `quality-scoring-minimal` | missing-file → *not evaluated* notes, not-applicable a11y, weighted-reweight path (technical rating absent), overall = mean of the evaluated only |
 | `git-history` | 3 commits, the deleted secret findable in `git log -p`, absent from the working tree |
 | `seed-inventory` | every planted issue still exists in the fixture (guards against accidental edits) |
 | `pin-revision` | `pin_revision.py`: git pin (commit, branch, dirty list, targetPrefix), `--check` exit 0 = unchanged · 1 = changed, tree-fingerprint mode for snapshots |
 | `audit-state` | `audit_state.py`: fresh / interrupted / complete classification, per-phase status, per-agent resume plan with dirty propagation, corrupt-artifact flag, target-change warning, `failures.json` surfacing |
 | `collect-changes` | `collect_changes.py`: added/modified/renamed statuses with `oldPath`, aggregation, commit count over the range, impact scope from the import graph, internal seams, loud failure on an unresolvable base |
+| `verdict-coverage` | `check_verdicts.py`: complete coverage passes; missing / orphan / duplicate / malformed verdict blocks each named and failing (exit 1); absent reviewer file; empty register; re-audit `## Fix verification` sections excluded (previous-report ids); missing register fails loudly |
+| `osv-advisories` | `check_advisories.py` offline replay: in-range + fixedIn, `notInRange` exclusion (range-check, not name-match), CVSS-vector severity mapping, `last_affected` (not a fix), re-entering event chains, unknown ranges surfaced, GIT ranges skipped, ecosystem/unresolved skips, network-down → `vulnCheck: unavailable` |
 | `report-build` | `build_report.py`: marker injection, `</` escaping of hostile titles (no script-tag breakout), data strings present |
 | `lifecycle-reports` | `build_report.py` renders the re-audit section (fix statuses, `currentId` links, score trend) and the delta section (base → head, seams, scope note) from the lifecycle fixtures |
 | `deck-build` | `build_deck.py`: MARP frontmatter, slide-count bands, rejected-findings / false-negatives / scorecard sections, numbers from `stats.json` |

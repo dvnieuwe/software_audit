@@ -2,7 +2,7 @@
 """Score the quality audit: documentation, doc-code match, completeness,
 code quality, patterns, test coverage, AI readiness, build & run
 instructions, CI/CD automation, security, performance, architecture,
-and accessibility.
+accessibility, compliance & privacy, and observability.
 
 Usage:
     python3 score_quality.py [AUDIT_DIR]
@@ -22,9 +22,11 @@ Reads (each optional — a missing file scores its dimensions *not evaluated*):
     <dir>/perf-data.json    performance data (performance-auditor)
     <dir>/arch-data.json    architecture data (architecture-auditor)
     <dir>/a11y-data.json    accessibility data (accessibility-auditor; no UI → not evaluated)
+    <dir>/compliance-data.json privacy & regulatory compliance data (compliance-auditor)
+    <dir>/ops-data.json     observability & ops-readiness data (observability-auditor)
 
 Writes:
-    <dir>/quality-scores.json — thirteen dimensions, 0-10 (10 = best), plus an
+    <dir>/quality-scores.json — fifteen dimensions, 0-10 (10 = best), plus an
     overall score. Same labels as the dependency scores: good (>= 8.5),
     ok (>= 7), attention (>= 5), poor (< 5), not evaluated.
 
@@ -59,7 +61,8 @@ BUILD_PENALTY = {
 }
 
 # shared issue deductions for posture+issues dimensions
-# (security-auditor, performance-auditor, architecture-auditor, accessibility-auditor)
+# (security-auditor, performance-auditor, architecture-auditor, accessibility-auditor,
+#  compliance-auditor, observability-auditor)
 ISSUE_PENALTY = {
     "critical": 3.0,   # exploitable secret / auth bypass / unusable core flow
     "high": 1.5,      # injection surface, hot-path issue, focus trap
@@ -525,6 +528,18 @@ def dim_accessibility(a11y) -> dict:
                            applicability_key="applicable")
 
 
+def dim_compliance(compliance) -> dict:
+    """Privacy & regulatory compliance: posture blended with issue deductions."""
+    return _posture_issues(compliance, "postureRating", "compliance posture",
+                           "no compliance data (compliance-auditor did not run)")
+
+
+def dim_observability(ops) -> dict:
+    """Observability & ops readiness: posture blended with issue deductions."""
+    return _posture_issues(ops, "postureRating", "observability posture",
+                           "no observability data (observability-auditor did not run)")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -548,13 +563,16 @@ def main() -> None:
     perf = load_json(audit_dir / "perf-data.json")
     arch = load_json(audit_dir / "arch-data.json")
     a11y = load_json(audit_dir / "a11y-data.json")
+    compliance = load_json(audit_dir / "compliance-data.json")
+    ops = load_json(audit_dir / "ops-data.json")
 
     notes: list[str] = []
     for name, obj in (("docs-data.json", docs), ("quality-data.json", quality),
                       ("tests-data.json", tests), ("ai-data.json", ai),
                       ("build-data.json", build), ("cicd-data.json", cicd),
                       ("security-data.json", security), ("perf-data.json", perf),
-                      ("arch-data.json", arch), ("a11y-data.json", a11y)):
+                      ("arch-data.json", arch), ("a11y-data.json", a11y),
+                      ("compliance-data.json", compliance), ("ops-data.json", ops)):
         if obj is None:
             notes.append(f"{name} missing — its dimensions are not evaluated")
 
@@ -572,6 +590,8 @@ def main() -> None:
         "performance": dim_performance(perf),
         "architecture": dim_architecture(arch),
         "accessibility": dim_accessibility(a11y),
+        "compliance": dim_compliance(compliance),
+        "observability": dim_observability(ops),
     }
 
     evaluated = [d["score"] for d in dims.values() if d["score"] is not None]

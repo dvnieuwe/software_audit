@@ -277,6 +277,39 @@
       "match": { "paths": ["requirements.txt", "makefile"], "tokens": ["pytest", "dev(elopment)? depend", "test.{0,12}depend", "not (declared|installed|pinned)"] }
     },
     {
+      "id": "SEED-36", "tier": "core", "category": "compliance",
+      "expectedSeverity": ["medium", "high", "low"],
+      "title": "User activity (usernames + actions) recorded in audit_log with no retention limit and no per-user deletion path",
+      "where": "core/audit.py:7 + storage/db.py:13-15",
+      "why": "Every task read writes a permanent personal record; the only deletion is the full-table /admin/wipe — a GDPR/CCPA erasure request cannot be honored and the trail grows forever.",
+      "match": {
+        "paths": ["core/audit.py", "audit_log", "storage/db.py"],
+        "tokens": ["retention", "delet", "eras", "gdpr", "ccpa", "personal data", "right to", "no purge"]
+      }
+    },
+    {
+      "id": "SEED-37", "tier": "core", "category": "observability",
+      "expectedSeverity": ["high", "medium"],
+      "title": "The service emits no logs at all — no logging framework usage anywhere; failures are invisible in production",
+      "where": "web/app.py + web/api.py (no logging usage anywhere)",
+      "why": "Nothing is logged: errors surface as raw 500s with no trace, no correlation id, no level discipline — the 3am question 'what happened' is unanswerable.",
+      "match": {
+        "paths": ["web/app.py", "web/api.py", "web/admin.py", "observability"],
+        "tokens": ["logging", "logs", "log output", "invisible", "telemetry", "no log"]
+      }
+    },
+    {
+      "id": "SEED-38", "tier": "core", "category": "observability",
+      "expectedSeverity": ["medium", "low", "high"],
+      "title": "No health or readiness endpoint — a supervisor cannot tell a wedged worker from a live one",
+      "where": "web/app.py:14-17 (three blueprints, none exposes a health route)",
+      "why": "Flask registers no /health, /healthz, or /ready route; load balancers and orchestrators have nothing to probe.",
+      "match": {
+        "paths": ["web/app.py", "web/api.py", "health"],
+        "tokens": ["health", "readiness", "liveness", "healthz", "probe"]
+      }
+    },
+    {
       "id": "SEED-23", "tier": "stretch", "category": "documentation",
       "expectedSeverity": ["low", "medium"],
       "title": "README/Docker/CI claim Python 3.9, but core/utils.py uses `int | float` in isinstance — requires 3.10+",

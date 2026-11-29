@@ -51,7 +51,8 @@ EXPECTED = HERE / "expected" / "values.json"
 SEV_ENUM = ["critical", "high", "medium", "low", "info"]
 CATEGORY_ENUM = ["security", "dependencies", "code-quality", "documentation", "tests",
                  "licensing", "secrets", "build", "runtime", "stability", "cicd",
-                 "performance", "accessibility", "ai-readiness", "other"]
+                 "performance", "accessibility", "compliance", "observability",
+                 "ai-readiness", "other"]
 VERDICT_ENUM = ["confirmed", "adjusted", "disputed", "insufficient-evidence"]
 ADJ_ENUM = ["confirmed", "adjusted", "rejected"]
 
@@ -575,6 +576,181 @@ def check_collect_changes(skill: Path, work: Path, _fixture_repo: Path) -> None:
         fail("an unresolvable base must fail loudly and write nothing")
 
 
+def check_verdict_coverage(skill: Path, work: Path, _fixture_repo: Path) -> None:
+    """check_verdicts.py: dual-review coverage is machine-checked, and precisely."""
+    script = skill / "scripts" / "check_verdicts.py"
+
+    def run_cv(audit_dir: Path) -> tuple[int, str]:
+        return run_code([sys.executable, str(script), str(audit_dir)])
+
+    # full coverage → exit 0, ok=true, FN blocks counted
+    good = work / "vc-good"
+    good.mkdir(parents=True)
+    (good / "findings-draft.md").write_text(
+        "# Findings register\n\n## AUD-01 — first\n- **Severity**: high\n\n"
+        "## AUD-02 — second\n- **Severity**: medium\n", encoding="utf-8")
+    for rev in ("reviewer1", "reviewer2"):
+        (good / f"verdicts-{rev}.md").write_text(
+            "### AUD-01 — confirmed\n- **Verdict**: confirmed\n\n"
+            "### AUD-02 — disputed\n- **Verdict**: disputed\n\n"
+            "## False negatives found\n\n### FN-1: a miss\n- **Evidence**: somewhere\n\n"
+            "## Fix verification\n\n"
+            "### AUD-01 — fix-status challenge (previous report's id, must be excluded)\n"
+            "- **Verdict**: disputed\n",
+            encoding="utf-8")
+    code, out = run_cv(good)
+    cov = load_json(good / "verdict-coverage.json")
+    if code != 0 or not cov["ok"]:
+        fail(f"full coverage must exit 0 with ok=true, got ({code}) {out[:200]}")
+    if cov["register"]["findings"] != 2 or cov["register"]["ids"] != ["AUD-01", "AUD-02"]:
+        fail(f"register parsing wrong: {cov['register']}")
+    if any(r["falseNegatives"] != 1 or r["missing"] or r["orphans"]
+           or r["duplicates"] or r["malformed"] for r in cov["reviewers"]):
+        fail(f"clean verdict files must show full coverage — and a re-audit 'Fix "
+             f"verification' section (previous-report ids) must be excluded, got "
+             f"{cov['reviewers']}")
+    if cov["schema"] != "software-audit/verdict-coverage@1":
+        fail(f"verdict-coverage schema tag wrong: {cov['schema']}")
+
+    # gaps → exit 1: missing, orphan, duplicate, malformed — each named
+    bad = work / "vc-bad"
+    bad.mkdir(parents=True)
+    (bad / "findings-draft.md").write_text(
+        "# Findings register\n\n## AUD-01 — first\n\n## AUD-02 — second\n\n"
+        "## AUD-03 — third\n", encoding="utf-8")
+    (bad / "verdicts-reviewer1.md").write_text(
+        "### AUD-01 — confirmed\n- **Verdict**: confirmed\n\n"
+        "### AUD-02 — adjusted\n- **Verdict**: adjusted\n\n"
+        "### AUD-99 — stale\n- **Verdict**: confirmed\n", encoding="utf-8")
+    (bad / "verdicts-reviewer2.md").write_text(
+        "### AUD-01 — confirmed\n- **Verdict**: confirmed\n\n"
+        "### AUD-02 — first block\n- **Verdict**: confirmed\n\n"
+        "### AUD-02 — second block\n- **Verdict**: confirmed\n\n"
+        "### AUD-03 — malformed\n(no verdict line here)\n", encoding="utf-8")
+    code, out = run_cv(bad)
+    cov = load_json(bad / "verdict-coverage.json")
+    if code != 1 or cov["ok"]:
+        fail(f"coverage gaps must exit 1 with ok=false, got ({code}) {out[:200]}")
+    r1 = next(r for r in cov["reviewers"] if r["reviewer"] == "reviewer1")
+    r2 = next(r for r in cov["reviewers"] if r["reviewer"] == "reviewer2")
+    if r1["missing"] != ["AUD-03"]:
+        fail(f"reviewer1 must be missing exactly AUD-03, got {r1['missing']}")
+    if r1["orphans"] != ["AUD-99"]:
+        fail(f"reviewer1's stale AUD-99 must be an orphan, got {r1['orphans']}")
+    if r2["duplicates"] != ["AUD-02"]:
+        fail(f"reviewer2's double block must flag AUD-02, got {r2['duplicates']}")
+    if r2["malformed"] != ["AUD-03"]:
+        fail(f"reviewer2's block without a Verdict line must be malformed, got {r2['malformed']}")
+    if not any("send these finding ids back" in n for n in cov["notes"]):
+        fail(f"the missing-coverage note must say to route ids back, got {cov['notes']}")
+
+    # a verdict file that does not exist → every finding missing, loud
+    part = work / "vc-partial"
+    part.mkdir(parents=True)
+    (part / "findings-draft.md").write_text(
+        "# Findings register\n\n## AUD-01 — only\n", encoding="utf-8")
+    (part / "verdicts-reviewer1.md").write_text(
+        "### AUD-01 — confirmed\n- **Verdict**: confirmed\n", encoding="utf-8")
+    code, out = run_cv(part)
+    cov = load_json(part / "verdict-coverage.json")
+    if code != 1 or cov["ok"]:
+        fail(f"a missing reviewer file must fail the check, got ({code}) {out[:200]}")
+    r2 = next(r for r in cov["reviewers"] if r["reviewer"] == "reviewer2")
+    if r2["present"] or r2["missing"] != ["AUD-01"]:
+        fail(f"the absent reviewer must show every finding missing, got {r2}")
+
+    # empty register + FN-only verdicts → trivially complete
+    empty = work / "vc-empty"
+    empty.mkdir(parents=True)
+    (empty / "findings-draft.md").write_text(
+        "# Findings register\n\nNothing survived synthesis.\n", encoding="utf-8")
+    for rev in ("reviewer1", "reviewer2"):
+        (empty / f"verdicts-{rev}.md").write_text(
+            "## False negatives found\n\n### FN-1: thing\n- **Evidence**: e\n",
+            encoding="utf-8")
+    code, out = run_cv(empty)
+    if code != 0:
+        fail(f"empty register with FN-only verdicts must pass, got ({code}) {out[:200]}")
+
+    # no register at all → loud failure, nothing written
+    noreg = work / "vc-noreg"
+    noreg.mkdir(parents=True)
+    code, out = run_cv(noreg)
+    if code == 0 or (noreg / "verdict-coverage.json").exists():
+        fail("a missing findings-draft.md must fail loudly and write nothing")
+
+
+def check_osv_advisories(skill: Path, work: Path, _fixture_repo: Path) -> None:
+    """check_advisories.py: offline replay — range checks, severity mapping, skips."""
+    out = work / "osv-data.json"
+    run_skill_script(skill, "check_advisories.py", str(DATA / "osv-deps-input.json"),
+                     "--out", str(out), "--replay", str(DATA / "osv-replay.json"))
+    d = load_json(out)
+    if d["schema"] != "software-audit/osv-data@1":
+        fail(f"osv-data schema tag wrong: {d['schema']}")
+    if d["vulnCheck"] != "checked" or d["mode"] != "replay":
+        fail(f"replay run must record checked/replay, got {d['vulnCheck']}/{d['mode']}")
+    if d["queried"] != 3:
+        fail(f"3 resolved versions are queryable (pip, pip, npm), got {d['queried']}")
+    if d["skippedUnresolved"] != 1 or d["skippedEcosystem"] != 1:
+        fail(f"manifest-range and unknown-ecosystem skips wrong: "
+             f"{d['skippedUnresolved']}/{d['skippedEcosystem']}")
+    by = {r["name"]: r for r in d["results"]}
+
+    fl = by["flask"]
+    adv = {a["id"]: a for a in fl["advisories"]}
+    if set(adv) != {"VULN-A-inrange", "VULN-C-cvss"}:
+        fail(f"flask advisories wrong: {sorted(adv)}")
+    if adv["VULN-A-inrange"]["fixedIn"] != "2.2.5" or adv["VULN-A-inrange"]["severity"] != "high":
+        fail(f"in-range advisory must carry fixedIn 2.2.5 + high, got {adv['VULN-A-inrange']}")
+    if adv["VULN-C-cvss"]["severity"] != "critical":
+        fail(f"CVSS 9.8 vector with no database_specific must map to critical, "
+             f"got {adv['VULN-C-cvss']['severity']}")
+    if fl["notInRange"] != ["VULN-B-notrange"]:
+        fail(f"an advisory introduced only in 3.0.0 must not affect 2.0.1 "
+             f"(name-matching is not range-checking), got {fl['notInRange']}")
+
+    rq = by["requests"]
+    adv = {a["id"]: a for a in rq["advisories"]}
+    if set(adv) != {"VULN-D-lastaffected", "VULN-E-chain", "VULN-F-unknownrange",
+                    "VULN-H-versionslist"}:
+        fail(f"requests advisories wrong: {sorted(adv)}")
+    if adv["VULN-D-lastaffected"]["fixedIn"] is not None:
+        fail("last_affected is an inclusive bound, not a fix — fixedIn must be null")
+    if adv["VULN-E-chain"]["fixedIn"] != "2.26.0":
+        fail(f"the re-entering window (fixed 2.20.1, back in 2.25.0, fixed 2.26.0) "
+             f"must yield fixedIn 2.26.0, got {adv['VULN-E-chain']['fixedIn']}")
+    if adv["VULN-F-unknownrange"]["rangeCheck"] != "unknown-range":
+        fail("an undecidable range must surface as unknown-range, never silently dropped")
+    if adv["VULN-H-versionslist"]["severity"] != "high":
+        fail("explicit affected-versions list must decide membership")
+
+    st = by["some-tool"]
+    if [(a["id"], a["fixedIn"]) for a in st["advisories"]] != [("VULN-G-gitrange", "1.5.0")]:
+        fail(f"a GIT range must be skipped and the ECOSYSTEM range must decide, "
+             f"got {st['advisories']}")
+    if not str(by["weird-pkg"].get("skipped") or "").startswith("ecosystem"):
+        fail(f"an unqueryable ecosystem must be skipped with a reason, got {by['weird-pkg']}")
+    if not str(by["range-only"].get("skipped") or "").startswith("unresolved"):
+        fail(f"an unresolved manifest range must be skipped with a reason, got {by['range-only']}")
+    if d["advisoryCount"] != 7:
+        fail(f"expected 7 in-range/unknown advisories total, got {d['advisoryCount']}")
+
+    # unreachable network → vulnCheck unavailable, still exit 0 (the honest path)
+    unreachable = work / "osv-unavailable.json"
+    code, out = run_code([sys.executable, str(skill / "scripts" / "check_advisories.py"),
+                          str(DATA / "osv-deps-input.json"), "--out", str(unreachable),
+                          "--endpoint", "https://invalid.example.invalid/v1",
+                          "--timeout", "5"])
+    if code != 0 or not unreachable.is_file():
+        fail(f"a network-down lookup must still write osv-data.json and exit 0, "
+             f"got ({code}) {out[:200]}")
+    d = load_json(unreachable)
+    if d["vulnCheck"] != "unavailable" or not d["notes"]:
+        fail(f"the unavailable path must record vulnCheck unavailable + the fallback note, "
+             f"got {d['vulnCheck']} / {d['notes']}")
+
+
 def check_lifecycle_report_build(skill: Path, work: Path) -> None:
     """build_report.py renders the re-audit and delta sections when the data is there."""
     for name, needles in (
@@ -644,13 +820,13 @@ SEED_MARKERS: list[tuple[str, list[str], list[str]]] = [
     ("core/audit.py", ["import storage.db"], []),
     ("storage/db.py",
      ["import core.audit", 'f"SELECT * FROM tasks WHERE id = {task_id}'], []),
-    ("web/app.py", ["debug=DEBUG", '"0.0.0.0"'], []),
+    ("web/app.py", ["debug=DEBUG", '"0.0.0.0"'], ["import logging", "health"]),
     ("web/api.py",
      ["verify=False", "for task_id in storage.db.list_task_ids():", "timeout=PREVIEW_TIMEOUT"],
-     []),
+     ["import logging"]),
     ("web/admin.py",
      ["def fmt_task", "def reconcile", 'f"UPDATE tasks SET state='],
-     ["verify_password", "before_request"]),
+     ["verify_password", "before_request", "logging"]),
     ("templates/index.html", ['<img src="/static/logo.png">', '<input type="text"'],
      ["alt=", "lang=", "<label"]),
     ("tests/test_api.py",
@@ -912,6 +1088,10 @@ TESTS: list[tuple[str, str, object]] = [
      lambda s, w, f: check_audit_state(s, w, f)),
     ("collect-changes", "collect_changes: statuses, aggregation, impact scope, seams",
      lambda s, w, f: check_collect_changes(s, w, f)),
+    ("verdict-coverage", "check_verdicts: dual-review coverage machine-checked",
+     lambda s, w, f: check_verdict_coverage(s, w, f)),
+    ("osv-advisories", "check_advisories: OSV replay — ranges, severities, skips",
+     lambda s, w, f: check_osv_advisories(s, w, f)),
     ("report-build", "build_report HTML: injection + escaping", 
      lambda s, w, f: check_report_build(s, w)),
     ("lifecycle-reports", "build_report renders re-audit + delta sections",

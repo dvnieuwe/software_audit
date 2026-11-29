@@ -1,6 +1,6 @@
 {
   "_comment": "golden values — regenerate with: python3 tests/run_tests.py --update",
-  "_updated": "2026-11-28T11:35:16+00:00",
+  "_updated": "2026-11-29T16:54:01+00:00",
   "stats": {
     "totals": {
       "lines_code": 295,
@@ -402,10 +402,18 @@
       "accessibility": {
         "score": 6.8,
         "label": "attention"
+      },
+      "compliance": {
+        "score": 7.0,
+        "label": "ok"
+      },
+      "observability": {
+        "score": 5.0,
+        "label": "attention"
       }
     },
     "overall": {
-      "score": 5.6,
+      "score": 5.7,
       "label": "attention"
     },
     "notes": []
@@ -463,6 +471,14 @@
       "accessibility": {
         "score": null,
         "label": "not evaluated"
+      },
+      "compliance": {
+        "score": null,
+        "label": "not evaluated"
+      },
+      "observability": {
+        "score": null,
+        "label": "not evaluated"
       }
     },
     "overall": {
@@ -477,7 +493,9 @@
       "cicd-data.json missing — its dimensions are not evaluated",
       "security-data.json missing — its dimensions are not evaluated",
       "perf-data.json missing — its dimensions are not evaluated",
-      "arch-data.json missing — its dimensions are not evaluated"
+      "arch-data.json missing — its dimensions are not evaluated",
+      "compliance-data.json missing — its dimensions are not evaluated",
+      "ops-data.json missing — its dimensions are not evaluated"
     ]
   }
 }

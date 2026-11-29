@@ -1,0 +1,23 @@
+{
+  "schema": "software-audit/ops@1",
+  "generated": "2026-11-29T00:00:00+00:00",
+  "target": "crafted fixture data",
+  "mode": "sandbox",
+  "areas": [
+    { "area": "structured logging", "checked": true, "issues": 1, "evidence": "no logging module usage anywhere in web/ core/ storage/" },
+    { "area": "error reporting", "checked": true, "issues": 0, "evidence": "flask default tracebacks on 500s — nothing captured" },
+    { "area": "metrics", "checked": true, "issues": 1, "evidence": "no metrics export anywhere in the app" },
+    { "area": "tracing", "checked": true, "issues": 0, "evidence": "single service — noted, not penalized" },
+    { "area": "alerting & dashboards", "checked": false, "reason": "no deployment config in repo to hold alerts" },
+    { "area": "health checks", "checked": true, "issues": 1, "evidence": "no /health or readiness route in web/app.py" },
+    { "area": "security-event trails", "checked": true, "issues": 0, "evidence": "audit rows exist for reads (core/audit.py); admin actions unlogged — covered by COMP-1" }
+  ],
+  "issues": [
+    { "id": "OPS-1", "severity": "high", "title": "the service emits no logs at all — failures are invisible in production",
+      "evidence": "grep for logging across web/ core/ storage/: only print() in scripts/" },
+    { "id": "OPS-2", "severity": "high", "title": "no health or readiness endpoint for supervisors to probe",
+      "evidence": "web/app.py:14-17 — three blueprints registered, none exposes a health route" }
+  ],
+  "postureRating": 3,
+  "notes": ["crafted for the scoring-formula test"]
+}

@@ -55,6 +55,8 @@ AGENT_OUTPUTS: dict[str, list[str]] = {
     "performance-auditor": ["perf-data.json"],
     "architecture-auditor": ["arch-data.json"],
     "accessibility-auditor": ["a11y-data.json"],
+    "compliance-auditor": ["compliance-data.json"],
+    "observability-auditor": ["ops-data.json"],
     "fix-verification": ["fix-status.json"],  # main-auditor pass, re-audit only
 }
 

@@ -65,6 +65,7 @@ When the spawn prompt assigns the fix-verification pass, verify the **previous a
 - **Re-audit**: also read `audit-report/fix-status.json` and merge it — an unfixed previous finding and the new finding for the same issue are **one** finding (the new register is authoritative; set `currentId` on the fix-status entry to the new ID). Never carry a previous finding into the register just because it exists; it must be re-found in the current evidence.
 - **Delta**: also read `audit-report/changed-files.json` — cross-cut the seams (`impact.seams`): changed modules importing each other are where small changes break integration. Findings outside the delta scope do not belong in the register; note them for the orchestrator instead.
 - Severity and confidence must follow from the evidence, never gut feeling.
+- **Register ids are stable once written**: the reviewers verdict per `AUD-<nn>`, and `scripts/check_verdicts.py` machine-checks that every register id carries both verdicts. If you must renumber or drop a finding **after** reviewers have run, tell the orchestrator explicitly so it can route the changed ids back through verification — an orphan verdict (an id the register no longer has) blocks adjudication until reconciled.
 
 ## Finding format
 
@@ -74,7 +75,7 @@ Every finding you write uses exactly this shape:
 ## AUD-<nn> — <short title>
 
 - **Severity**: critical | high | medium | low | info
-- **Category**: security | dependencies | code-quality | documentation | tests | licensing | secrets | build | runtime | stability | cicd | performance | accessibility | ai-readiness | other
+- **Category**: security | dependencies | code-quality | documentation | tests | licensing | secrets | build | runtime | stability | cicd | performance | accessibility | compliance | observability | ai-readiness | other
 - **Confidence**: high | medium | low
 - **Evidence**: <path:line, lock-file entry, or captured command + output>
 - **Impact**: <what an attacker/breakage gains, concretely>

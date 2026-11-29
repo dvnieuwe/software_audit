@@ -1,0 +1,23 @@
+{
+  "schema": "software-audit/compliance@1",
+  "generated": "2026-11-29T00:00:00+00:00",
+  "target": "crafted fixture data",
+  "mode": "sandbox",
+  "areas": [
+    { "area": "personal data inventory", "checked": true, "issues": 1, "evidence": "storage/db.py:11-15 — owner column on tasks, user column on audit_log" },
+    { "area": "data flows & egress", "checked": true, "issues": 1, "evidence": "web/api.py:66 — user-supplied URL fetched and echoed" },
+    { "area": "logging hygiene", "checked": true, "issues": 0, "evidence": "no application logging at all (see observability)" },
+    { "area": "retention & deletion", "checked": true, "issues": 1, "evidence": "no purge path for audit rows anywhere in storage/" },
+    { "area": "consent & lawful basis", "checked": false, "reason": "no documented policy to check claims against" },
+    { "area": "jurisdiction & residency", "checked": false, "reason": "no deployment config to infer from" },
+    { "area": "compliance documentation", "checked": true, "issues": 1, "evidence": "no privacy policy anywhere in docs/ or README.md" }
+  ],
+  "issues": [
+    { "id": "COMP-1", "severity": "medium", "title": "user activity recorded permanently with no retention limit or per-user deletion path",
+      "evidence": "core/audit.py:7 — INSERT into audit_log; the only deletion is the full-table /admin/wipe" },
+    { "id": "COMP-2", "severity": "low", "title": "no privacy policy or data-handling documentation",
+      "evidence": "docs/ — architecture.md only; README.md silent on data handling" }
+  ],
+  "postureRating": 5,
+  "notes": ["crafted for the scoring-formula test", "code-level exposure review — regulatory interpretation requires counsel"]
+}
