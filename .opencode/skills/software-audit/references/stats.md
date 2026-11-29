@@ -51,7 +51,7 @@ The three content buckets are disjoint; `lines_all` is their sum plus blanks. Pe
 - **Task agents** (phase 2) quantify their evidence against it: e.g. *findings per KLOC* = registered findings / (`lines_code` / 1000), *test-to-code ratio* straight from `ratios`, per-language weight from `languages`.
 - **`main-auditor`** (phase 3–4) uses it in synthesis: severity in context (a missing test suite matters more when `lines_test` ≈ 0), and quantified statements in the findings register.
 - **The orchestrator** (phase 5) puts the headline numbers — size, LOC, doc/test ratios, top languages — into `REPORT.md` ("Scope & method") and `report-data.json`, so the HTML report can show the same numbers.
-- **Scoring rules** (added in later steps) anchor here: every score must cite `stats.json` as its denominator, never ad-hoc recomputed numbers.
+- **Scoring rules** anchor here: every score must cite `stats.json` as its denominator, never ad-hoc recomputed numbers.
 
 ## Rules
 

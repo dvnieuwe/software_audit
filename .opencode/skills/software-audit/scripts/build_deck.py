@@ -204,7 +204,38 @@ def deck_exec(data: dict, stats: dict | None) -> list[str]:
         f"| | |\n| --- | --- |\n{tiles_md}"
     )
 
-    # 3 — weakest areas
+    # 3 — lifecycle slide (re-audit: fix summary / delta: scope)
+    reaudit = data.get("reaudit")
+    delta = data.get("delta")
+    if reaudit:
+        st = reaudit.get("summary") or {}
+        prev = reaudit.get("previous") or {}
+        rows = "\n".join(
+            f"| {cell(lbl)} | **{st.get(key, 0)}** |"
+            for key, lbl in (("fixed", "Fixed"), ("partiallyFixed", "Partially fixed"),
+                             ("notFixed", "Still open"), ("regressed", "Regressed"),
+                             ("obsolete", "Obsolete (code gone)"))
+        )
+        slides.append(
+            "## Since the last audit — fix verification\n\n"
+            f"Previous report: `{cell(prev.get('report'), 70)}`\n\n"
+            f"| Status | Findings |\n| --- | --- |\n{rows}\n\n"
+            "Every previous finding was re-derived against the current code — details in the technical deck and `REPORT.md`."
+        )
+    elif delta:
+        by_status = delta.get("byStatus") or {}
+        status_bits = ", ".join(f"{v} {k}" for k, v in sorted(by_status.items()))
+        impact = delta.get("impactModules") or []
+        impact_bits = ", ".join(str(m) for m in impact[:8]) or "none beyond the changed files"
+        slides.append(
+            "## What this delta audit covered\n\n"
+            f"**{delta.get('commits', '—')} commits** · **{delta.get('filesChanged', '—')} files changed**"
+            f" ({status_bits})\n\n"
+            f"**Impact scope** — modules importing changed code: {cell(impact_bits, 110)}\n\n"
+            "Everything outside this scope was **not evaluated** in this run — see `REPORT.md`."
+        )
+
+    # 4 — weakest areas
     if weakest:
         lines = "\n".join(
             f"- {LABEL_ICON.get(d.get('label'), '⚠️')} **{DIM_LABEL.get(k, k)} — {score_str(d.get('score'))}**"
@@ -213,7 +244,7 @@ def deck_exec(data: dict, stats: dict | None) -> list[str]:
         )
         slides.append("## Weakest areas\n\n" + lines)
 
-    # 4 — critical & high
+    # 5 — critical & high
     top = [f for f in kept if (f.get("severity") or "info") in ("critical", "high")]
     if top:
         blocks = []
@@ -226,7 +257,7 @@ def deck_exec(data: dict, stats: dict | None) -> list[str]:
             blocks.append(f"…and {len(top) - 5} more critical/high findings")
         slides.append("## Highest-risk findings\n\n" + "\n\n".join(blocks))
 
-    # 5 — medium & lower
+    # 6 — medium & lower
     rest = [f for f in kept if (f.get("severity") or "info") not in ("critical", "high")]
     if rest:
         rows = "\n".join(
@@ -239,7 +270,7 @@ def deck_exec(data: dict, stats: dict | None) -> list[str]:
             f"| Severity | ID | Title |\n| --- | --- | --- |\n{rows}{extra}"
         )
 
-    # 6 — distribution
+    # 7 — distribution
     sev_rows = "\n".join(
         f"| {SEV_ICON.get(s, '⚪')} {s} | {sev_counts.get(s, 0)} |"
         for s in SEV_ORDER if sev_counts.get(s)
@@ -253,7 +284,7 @@ def deck_exec(data: dict, stats: dict | None) -> list[str]:
         f"| Category | Findings |\n| --- | --- |\n{cat_rows or '| — | 0 |'}"
     )
 
-    # 7 — trust
+    # 8 — trust
     reviewers = ", ".join(str(r) for r in (meta.get("reviewers") or [])) or "two independent models"
     contested = agree_counts.get("contested", 0) + agree_counts.get("insufficient", 0)
     slides.append(
@@ -268,13 +299,13 @@ def deck_exec(data: dict, stats: dict | None) -> list[str]:
         + ("" if len(fns) == 1 else "s") + "** found, each dispositioned"
     )
 
-    # 8 — fix these first
+    # 9 — fix these first
     fixes = summary.get("topFixes") or []
     if fixes:
         lines = "\n".join(f"{i}. {text(t, 130)}" for i, t in enumerate(fixes[:5], 1))
         slides.append("## Fix these first\n\n" + lines)
 
-    # 9 — not evaluated
+    # 10 — not evaluated
     ne = data.get("notEvaluated") or []
     if ne:
         rows = "\n".join(f"| {cell(n.get('check'), 70)} | {cell(n.get('reason'), 60)} |" for n in ne[:6])
@@ -284,7 +315,7 @@ def deck_exec(data: dict, stats: dict | None) -> list[str]:
             f"| Check | Reason |\n| --- | --- |\n{rows}{extra}"
         )
 
-    # 10 — next steps
+    # 11 — next steps
     lowest = ", ".join(DIM_LABEL.get(k, k).split(" —")[0] for k, _ in evaluated[:3]) or "—"
     slides.append(
         "## Recommended next steps\n\n"
@@ -345,6 +376,59 @@ def deck_tech(data: dict, stats: dict | None) -> list[str]:
         + ("\n" + "\n".join(f"- {cell(s, 130)}" for s in stats_lines) if stats_lines else "")
         + notes
     )
+
+    # 2b — lifecycle slides (re-audit: fix verification + trend / delta: scope)
+    reaudit = data.get("reaudit")
+    delta = data.get("delta")
+    lifecycle = str(meta.get("lifecycle") or "fresh")
+    if lifecycle != "fresh":
+        slides.append(
+            "## Lifecycle\n\n" + {
+                "fresh": "Fresh audit — full pipeline.",
+                "resume": "Resumed — continued from an interrupted audit (see failures.json).",
+                "re-audit": f"Re-audit — full audit plus fix verification of the previous report"
+                           + (f" (`{cell(meta.get('previousReport'), 70)}`)" if meta.get("previousReport") else ""),
+                "delta": "Delta audit — scoped to what changed since the recorded base"
+                        + (f" `{cell(meta.get('deltaBase'), 40)}`" if meta.get("deltaBase") else ""),
+            }.get(lifecycle, "—")
+        )
+    if reaudit:
+        st = reaudit.get("summary") or {}
+        rows = "\n".join(
+            f"| {cell(s.get('previousId'))} | {SEV_ICON.get(s.get('severity'), '⚪')} {cell(s.get('severity'))} | "
+            f"{cell(s.get('title'), 60)} | **{cell(s.get('status'))}** | {cell(s.get('currentId') or '—')} |"
+            for s in reaudit.get("fixStatuses") or []
+        )
+        slides.append(
+            "## Fix verification — previous findings vs current code\n\n"
+            f"Fixed **{st.get('fixed', 0)}** · partially **{st.get('partiallyFixed', 0)}** · "
+            f"still open **{st.get('notFixed', 0)}** · regressed **{st.get('regressed', 0)}** · "
+            f"obsolete **{st.get('obsolete', 0)}**\n\n"
+            f"| Previous | Severity | Title | Status | Now |\n| --- | --- | --- | --- | --- |\n{rows}"
+        )
+        trend = reaudit.get("scoreTrend") or []
+        if trend:
+            trows = "\n".join(
+                f"| {cell(t.get('label') or t.get('dimension'), 50)} | {score_str(t.get('previous'))} | "
+                f"{score_str(t.get('current'))} | {'▲' if isinstance(t.get('current'), (int, float)) and isinstance(t.get('previous'), (int, float)) and t['current'] > t['previous'] else ('▼' if isinstance(t.get('current'), (int, float)) and isinstance(t.get('previous'), (int, float)) and t['current'] < t['previous'] else '—')} |"
+                for t in trend
+            )
+            slides.append(
+                "## Score trend — previous → current\n\n"
+                f"| Dimension | Previous | Current | ▲▼ |\n| --- | --- | --- | --- |\n{trows}"
+            )
+    if delta:
+        by_status = delta.get("byStatus") or {}
+        status_bits = ", ".join(f"{v} {k}" for k, v in sorted(by_status.items()))
+        seams = delta.get("seams") or []
+        slides.append(
+            "## Delta scope\n\n"
+            f"- **Range**: `{cell(delta.get('base'), 50)}` → `{cell(str(delta.get('headCommit') or ''), 12)}` — "
+            f"**{delta.get('commits', '—')} commits**, **{delta.get('filesChanged', '—')} files** ({status_bits})\n"
+            f"- **Impact modules** (import changed code): {cell(', '.join(str(m) for m in (delta.get('impactModules') or [])[:10]) or '—', 110)}\n"
+            f"- **Seams** (changed modules importing each other): {cell(', '.join(seams[:10]) or 'none', 110)}\n"
+            f"- Out of scope was **not evaluated** — full detail in `changed-files.json`"
+        )
 
     # 3 — scorecard
     if dims:
@@ -508,14 +592,19 @@ def deck_tech(data: dict, stats: dict | None) -> list[str]:
         )
 
     # 15 — appendix
-    slides.append(
-        "## Appendix — where everything lives\n\n"
-        "- `REPORT.md` / `REPORT.html` — full adjudicated report\n"
-        "- `evidence/` — raw evidence per dimension\n"
-        "- `scores.json` / `quality-scores.json` — score data\n"
-        "- `stats.json` — quantitative baseline\n\n"
-        "This deck is **generated** by `scripts/build_deck.py` — regenerate, don't edit."
-    )
+    appendix = [
+        "## Appendix — where everything lives\n\n",
+        "- `REPORT.md` / `REPORT.html` — full adjudicated report\n",
+        "- `evidence/` — raw evidence per dimension\n",
+        "- `scores.json` / `quality-scores.json` — score data\n",
+        "- `stats.json` — quantitative baseline\n",
+    ]
+    if data.get("reaudit"):
+        appendix.append("- `fix-status.json` — previous findings, verified against current code\n")
+    if data.get("delta"):
+        appendix.append("- `changed-files.json` — the delta inventory (changed files, impact scope, seams)\n")
+    appendix.append("\nThis deck is **generated** by `scripts/build_deck.py` — regenerate, don't edit.")
+    slides.append("".join(appendix))
     return slides
 
 

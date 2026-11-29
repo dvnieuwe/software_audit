@@ -198,6 +198,13 @@
 
   .error-banner { background: rgba(255,92,107,.12); border: 1px solid rgba(255,92,107,.4); color: #ffb3ba; padding: 12px 16px; border-radius: 10px; margin: 20px 0; }
 
+  /* fix verification & delta scope */
+  .fx-chip { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; border: 1px solid transparent; }
+  .trend-up { color: var(--good); font-weight: 700; }
+  .trend-down { color: var(--critical); font-weight: 700; }
+  .trend-flat { color: var(--muted); font-weight: 700; }
+  .seam-list { color: var(--muted); font-size: 13px; }
+
   @media print {
     body { background: #fff; }
     .topnav, .filters, .chev { display: none !important; }
@@ -220,6 +227,8 @@
 <nav class="topnav">
   <div class="nav-inner">
     <a href="#summary">Summary</a>
+    <a href="#fix-verification" id="nav-fix">Fix verification</a>
+    <a href="#delta-scope" id="nav-delta">Delta scope</a>
     <a href="#scores">Scores</a>
     <a href="#insights">Insights</a>
     <a href="#findings">Findings</a>
@@ -258,6 +267,19 @@
         </div>
       </div>
     </div>
+  </section>
+
+  <section id="fix-verification">
+    <h2>Fix verification <span class="count" id="fxHint"></span></h2>
+    <div class="tiles" id="fxTiles"></div>
+    <div id="fxTrend"></div>
+    <div id="fxList"></div>
+  </section>
+
+  <section id="delta-scope">
+    <h2>Delta scope</h2>
+    <div class="tiles" id="deltaTiles"></div>
+    <div id="deltaBody"></div>
   </section>
 
   <section id="scores">
@@ -422,6 +444,12 @@ window.AUDIT_DATA = /*__AUDIT_DATA__*/null;
   var badges = [];
   if (mode === "sandbox") badges.push('<span class="badge mode-sandbox">SANDBOX · BUILD &amp; RUN</span>');
   else if (mode === "static") badges.push('<span class="badge mode-static">STATIC · READ-ONLY</span>');
+  var lifecycle = String(meta.lifecycle || "fresh").toLowerCase();
+  var LIFE_LABEL = { fresh: null, resume: "RESUMED RUN", "re-audit": "RE-AUDIT · FIX VERIFICATION", delta: "DELTA AUDIT" };
+  if (LIFE_LABEL[lifecycle]) {
+    var lc = lifecycle === "resume" ? "#55aaff" : lifecycle === "delta" ? "#c07bff" : "#ffc857";
+    badges.push('<span class="badge" style="color:' + lc + '">' + LIFE_LABEL[lifecycle] + "</span>");
+  }
   if (RISK_LABEL[risk]) {
     var rc = risk === "clean" ? SEV_COLOR.info : (SEV_COLOR[risk] || SEV_COLOR.info);
     badges.push('<span class="badge" style="color:' + rc + '">' + RISK_LABEL[risk] + "</span>");
@@ -501,6 +529,104 @@ window.AUDIT_DATA = /*__AUDIT_DATA__*/null;
   $("agree").innerHTML =
     '<div class="agree-bar">' + segBar + "</div>" +
     '<div class="agree-tiles">' + (agreeTiles || '<div class="muted-note">No kept findings to verify.</div>') + "</div>";
+
+  /* ---- lifecycle sections: fix verification (re-audit) & delta scope (delta) ---- */
+  var reaudit = data.reaudit || null;
+  var delta = data.delta || null;
+
+  if (!reaudit) {
+    $("nav-fix").style.display = "none";
+    $("fix-verification").style.display = "none";
+  } else {
+    var FX_COLOR = { "fixed": "#35d68f", "partially-fixed": "#ffc857", "not-fixed": "#ff9648", "regressed": "#ff5c6b", "obsolete": "#8b98b3" };
+    var st = reaudit.summary || {};
+    var statuses = [
+      ["fixed", "Fixed"], ["partially-fixed", "Partially fixed"], ["not-fixed", "Not fixed"],
+      ["regressed", "Regressed"], ["obsolete", "Obsolete (code gone)"
+      ]];
+    var fxTiles = [
+      tile(st.fixed || 0, "Fixed since last audit", st.fixed ? "good" : ""),
+      tile(st.notFixed || 0, "Still open", "crit"),
+      tile((st.partiallyFixed || 0) + (st.regressed || 0), "Partial / regressed"),
+      tile(st.obsolete || 0, "Obsolete")
+    ];
+    $("fxTiles").innerHTML = fxTiles.join("");
+    $("fxHint").textContent = "— " + statuses.map(function (kv) {
+      return (st[kv[0]] || 0) + " " + kv[1].toLowerCase();
+    }).join(", ");
+    $("fxHint").textContent += reaudit.previous ? " (previous: " + esc(reaudit.previous.report || "") + ")" : "";
+
+    var fxRows = (reaudit.fixStatuses || []).map(function (s) {
+      var c = FX_COLOR[s.status] || "#8b98b3";
+      return "<tr>" +
+        '<td><span class="mono" style="color:var(--muted)">' + esc(s.previousId) + "</span>" +
+        (s.severity ? ' <span class="chip sev" style="background:' + sevColor(s.severity) + '22;color:' + sevColor(s.severity) + ";border-color:" + sevColor(s.severity) + '55">' + esc(s.severity) + "</span>" : "") + "</td>" +
+        "<td>" + esc(s.title || "") + "</td>" +
+        '<td><span class="fx-chip" style="background:' + c + "22;color:" + c + ";border-color:" + c + '55">' + esc(s.status) + "</span>" +
+        (s.currentId ? ' <span class="mono" style="color:var(--muted)">→ ' + esc(s.currentId) + "</span>" : "") + "</td>" +
+        "<td>" + fmt(s.evidence || "—") + "</td></tr>";
+    });
+    $("fxList").innerHTML = '<div class="panel"><table class="ne"><thead><tr><th>Previous finding</th><th>Title</th><th>Status</th><th>Current-code evidence</th></tr></thead><tbody>' +
+      (fxRows.join("") || '<tr><td colspan="4" class="empty">No previous findings were kept.</td></tr>') + "</tbody></table></div>";
+
+    var trend = reaudit.scoreTrend || [];
+    var tRows = trend.map(function (t) {
+      var prev = typeof t.previous === "number" ? t.previous : null;
+      var cur = typeof t.current === "number" ? t.current : null;
+      var cls = "trend-flat", arrow = "—";
+      if (prev != null && cur != null) {
+        if (cur > prev) { cls = "trend-up"; arrow = "▲"; }
+        else if (cur < prev) { cls = "trend-down"; arrow = "▼"; }
+        else { arrow = "—"; }
+      }
+      var diff = (prev != null && cur != null) ? (cur - prev).toFixed(1) : "—";
+      return "<tr><td>" + esc(t.label || t.dimension) + "</td>" +
+        "<td>" + (prev != null ? prev : "—") + " <span class='muted-note' style='display:inline'>" + esc(t.previousLabel || "") + "</span></td>" +
+        "<td>" + (cur != null ? cur : "—") + " <span class='muted-note' style='display:inline'>" + esc(t.currentLabel || "") + "</span></td>" +
+        '<td class="' + cls + '">' + arrow + " " + diff + "</td></tr>";
+    });
+    $("fxTrend").innerHTML = tRows.length
+      ? '<div class="panel" style="margin-bottom:14px"><h3 style="margin-top:0">Score trend — previous → current</h3><table class="ne"><thead><tr><th>Dimension</th><th>Previous</th><th>Current</th><th>Change</th></tr></thead><tbody>' +
+        tRows.join("") + "</tbody></table></div>"
+      : "";
+  }
+
+  if (!delta) {
+    $("nav-delta").style.display = "none";
+    $("delta-scope").style.display = "none";
+  } else {
+    var byStatus = delta.byStatus || {};
+    var deltaTiles = [
+      tile(delta.commits != null ? delta.commits : "—", "Commits in range"),
+      tile(delta.filesChanged != null ? delta.filesChanged : "—", "Files changed", "crit"),
+      tile(Object.keys(delta.impactModules || {}).length || (delta.impactModules || []).length || 0, "Impact modules")
+    ];
+    $("deltaTiles").innerHTML = deltaTiles.join("");
+    var bits = [];
+    if (delta.base) bits.push("<b>Base:</b> " + fmt(delta.base) + (delta.baseCommit ? ' <span class="mono" style="color:var(--muted)">' + esc(String(delta.baseCommit).slice(0, 12)) + "</span>" : ""));
+    if (delta.headCommit) bits.push("<b>Head:</b> <span class='mono' style='color:var(--muted)'>" + esc(String(delta.headCommit).slice(0, 12)) + "</span>");
+    var stBits = [];
+    ["added", "modified", "deleted", "renamed", "copied", "typechange", "other"].forEach(function (k) {
+      if (byStatus[k]) stBits.push(byStatus[k] + " " + k);
+    });
+    if (stBits.length) bits.push("<b>By status:</b> " + stBits.join(", "));
+    var dRows = [];
+    var topDirs = delta.topDirs || [];
+    if (topDirs.length) {
+      dRows.push('<div class="panel"><h3 style="margin-top:0">Where the change landed</h3><table class="ne"><thead><tr><th>Directory</th><th>Files changed</th></tr></thead><tbody>' +
+        topDirs.map(function (d) {
+          return "<tr><td>" + esc(d.dir) + '</td><td style="text-align:right">' + esc(d.files) + "</td></tr>";
+        }).join("") + "</tbody></table></div>");
+    }
+    if (delta.seams && delta.seams.length) {
+      dRows.push('<div class="panel"><h3 style="margin-top:0">Internal seams — changed modules importing each other</h3><p class="seam-list">' +
+        delta.seams.map(esc).join(" · ") + "</p></div>");
+    }
+    if (delta.scopeNote) {
+      dRows.push('<div class="panel muted-note" style="margin:0">' + fmt(delta.scopeNote) + "</div>");
+    }
+    $("deltaBody").innerHTML = bits.length ? '<p class="muted-note" style="margin:0 0 12px">' + bits.join(" &nbsp;·&nbsp; ") + "</p>" + dRows.join("") : dRows.join("");
+  }
 
   /* ---- scores & dependencies ---- */
   var scores = data.scores || null;
@@ -773,6 +899,19 @@ window.AUDIT_DATA = /*__AUDIT_DATA__*/null;
   models.push("<li><b>Main auditor:</b> " + esc(meta.mainAuditor || "—") + "</li>");
   (meta.reviewers || []).forEach(function (v) { models.push("<li><b>Reviewer:</b> " + esc(v) + "</li>"); });
   models.push("<li><b>Mode:</b> " + esc(modeText) + "</li>");
+  var LIFE_TEXT = {
+    fresh: "Fresh audit — full pipeline from scratch.",
+    resume: "Resumed run — continued from an interrupted audit (see failures.json / not-evaluated for anything that could not complete).",
+    "re-audit": "Re-audit — a fresh full audit plus fix verification of the previous audit's kept findings.",
+    delta: "Delta audit — scoped to what changed since the recorded base."
+  };
+  if (lifecycle !== "fresh" || meta.previousReport || meta.deltaBase) {
+    var lt = LIFE_TEXT[lifecycle] || "—";
+    if (lifecycle === "delta" && meta.deltaBase) lt += " Base: " + meta.deltaBase + ".";
+    if (meta.previousReport) lt += " Previous report: " + meta.previousReport + ".";
+    models.push("<li><b>Lifecycle:</b> " + esc(lt) + "</li>");
+  }
+  if (meta.auditedRevision) models.push("<li><b>Audited revision:</b> " + esc(meta.auditedRevision) + "</li>");
   if (meta.depth) models.push("<li><b>Depth:</b> " + esc(meta.depth === "quick scan" ? "Quick scan — narrowed to the priority areas; verification unchanged." : "Full audit — every dimension.") + "</li>");
   if (meta.goals && meta.goals.length) models.push("<li><b>Priority areas:</b> " + esc(meta.goals.join(", ")) + "</li>");
   if (meta.userNotes) models.push("<li><b>User notes:</b> " + fmt(meta.userNotes) + "</li>");

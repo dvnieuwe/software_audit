@@ -1,0 +1,105 @@
+{
+  "meta": {
+    "target": "tests/fixture — tasks-api (delta sample)",
+    "mode": "sandbox",
+    "lifecycle": "delta",
+    "started": "2026-11-29T13:00:00+00:00",
+    "completed": "2026-11-29T14:30:00+00:00",
+    "mainAuditor": "openrouter/~z-ai/glm-latest#high",
+    "reviewers": ["openrouter/~deepseek/deepseek-pro-latest#high", "openrouter/qwen/qwen3.8-flash#high"],
+    "goals": ["Performance & stability"],
+    "depth": "full",
+    "auditedRevision": "8677ebc (main)",
+    "previousReport": "audit-report-prev-20261120-080000/report-data.json",
+    "deltaBase": "b233c37",
+    "userNotes": "crafted delta sample: scope + seams rendering"
+  },
+  "summary": {
+    "overallRisk": "high",
+    "headline": "The parser rewrite introduced a panic on empty payloads, and the N+1 in the task listing is still there.",
+    "topFixes": [
+      "Guard the empty-payload path in core/parse.py (panic → 500 on routine traffic)",
+      "Batch the owner lookups in web/api.py:12"
+    ]
+  },
+  "findings": [
+    {
+      "id": "AUD-01",
+      "title": "Panic on empty payload in the new parser",
+      "severity": "high",
+      "category": "stability",
+      "confidence": "high",
+      "evidence": "core/parse.py:42 — payload[0] before the empty check; repro: curl -d '' localhost:3000/parse → panic",
+      "impact": "Any unauthenticated request with an empty body crashes the worker.",
+      "recommendation": "Check len(payload) before indexing; add the regression test.",
+      "modeNote": "delta scope — file changed in range b233c37..8677ebc",
+      "verdicts": [
+        { "reviewer": "reviewer1", "model": "openrouter/~deepseek/deepseek-pro-latest#high", "verdict": "confirmed", "severityCheck": "agree" },
+        { "reviewer": "reviewer2", "model": "openrouter/qwen/qwen3.8-flash#high", "verdict": "confirmed", "severityCheck": "agree" }
+      ],
+      "adjudication": "confirmed"
+    },
+    {
+      "id": "AUD-02",
+      "title": "N+1 owner lookups in the listing loop",
+      "severity": "medium",
+      "category": "performance",
+      "confidence": "high",
+      "evidence": "web/api.py:12 — storage.db.get_owner() inside the task loop; 500 tasks → 501 queries (0.9s measured)",
+      "impact": "Listing latency grows linearly with task count.",
+      "recommendation": "Batch the lookups in one query.",
+      "modeNote": "delta scope — web is an impact module (imports core), the loop is unchanged code reached from the changed parser",
+      "verdicts": [
+        { "reviewer": "reviewer1", "model": "openrouter/~deepseek/deepseek-pro-latest#high", "verdict": "confirmed", "severityCheck": "should be high, because listing is the hottest path" },
+        { "reviewer": "reviewer2", "model": "openrouter/qwen/qwen3.8-flash#high", "verdict": "confirmed", "severityCheck": "agree" }
+      ],
+      "adjudication": "confirmed"
+    }
+  ],
+  "falseNegatives": [],
+  "notEvaluated": [
+    { "check": "documentation quality", "reason": "delta scope" },
+    { "check": "AI readiness", "reason": "delta scope" },
+    { "check": "accessibility", "reason": "delta scope" },
+    { "check": "whole-project quality scores", "reason": "delta scope — data covers the changed subset only" }
+  ],
+  "delta": {
+    "base": "b233c37",
+    "baseCommit": "b233c376c05862486f53967eea9e957a95242af8",
+    "headCommit": "8677ebc4d2c81d6cf6ea3a1e6b8ba9f3d0e11c22",
+    "commits": 12,
+    "filesChanged": 18,
+    "byStatus": { "added": 3, "modified": 12, "deleted": 3 },
+    "topDirs": [
+      { "dir": "web", "files": 9 },
+      { "dir": "core", "files": 5 },
+      { "dir": "docs", "files": 4 }
+    ],
+    "impactModules": ["web"],
+    "seams": ["core → storage", "storage → core"],
+    "scopeNote": "Covered: the 18 changed files plus web (imports changed core code). Everything else was deliberately not evaluated in this delta run."
+  },
+  "scores": {
+    "dimensions": {
+      "freshness": { "score": 7.9, "label": "ok", "detail": "one major-behind direct dependency", "status_counts": {} },
+      "vulnerability": { "score": 6.0, "label": "attention", "detail": "one high advisory in range", "by_severity": { "high": 1 }, "affected": ["PyYAML"] },
+      "license": { "score": 8.5, "label": "good", "detail": "all permissive", "by_category": { "permissive": 3 }, "concerns": [] }
+    },
+    "overall": { "score": 7.5, "label": "ok", "detail": "dependency scores only — quality not evaluated in a delta audit" }
+  },
+  "dependencies": [
+    {
+      "name": "flask", "ecosystem": "pip", "type": "library", "direct": true,
+      "used": "2.0.1", "resolution": "lockfile", "latest": "3.1.0",
+      "freshness": { "status": "major-behind", "points": 3 },
+      "vulnerabilities": [],
+      "license": { "spdx": "BSD-3-Clause", "category": "permissive", "source": "registry", "note": null },
+      "concern": false
+    }
+  ],
+  "auditLog": [
+    { "phase": "startup & lifecycle", "agent": "orchestrator", "summary": "previous run archived; delta base pinned at b233c37" },
+    { "phase": "recon & stats", "agent": "explore", "summary": "inventory + changed-files.json (18 files, 12 commits, impact: web)" },
+    { "phase": "verification", "agent": "reviewer2", "model": "openrouter/qwen/qwen3.8-flash#high", "summary": "both findings re-derived at the seams" }
+  ]
+}

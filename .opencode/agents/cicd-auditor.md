@@ -38,6 +38,7 @@ You are **cicd-auditor**, the CI/CD & deployment agent in a multi-agent software
 1. Read `audit-report/audit-context.md` — target and **audit mode**.
 2. Read `audit-report/recon.md` (build system, CI hints) and `audit-report/stats.json`.
 3. Read `references/quality.md` from the software-audit skill — your data schema (`cicd-data.json`) and scoring rules. Follow it.
+4. **Delta audits only**: when `audit-report/changed-files.json` exists, your spawn prompt scopes you to the changed files plus the impact modules listed there — audit that scope with full rigor (pipelines and IaC files that changed, plus what they deploy); everything outside it is *out of delta scope*: say so in your notes, never report it as clean.
 
 ## Your job
 

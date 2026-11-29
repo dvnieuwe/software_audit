@@ -38,6 +38,7 @@ You are **documentation-auditor**, the documentation agent in a multi-agent soft
 1. Read `audit-report/audit-context.md` — target and **audit mode**.
 2. Read `audit-report/recon.md` (structure, entry points) and `audit-report/stats.json` — note `ratios.doc_to_code`, doc lines, and the top files by code.
 3. Read `references/quality.md` from the software-audit skill — the data schema and scoring rules. Follow it.
+4. **Delta audits only**: when `audit-report/changed-files.json` exists, your spawn prompt scopes you to the changed files plus the impact modules listed there — audit that scope with full rigor; everything outside it is *out of delta scope*: say so in your notes, never report it as clean.
 
 ## Your job
 

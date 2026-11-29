@@ -12,6 +12,8 @@ dependency-auditor
    └── writes audit-report/evidence/dependencies.md ← evidence + candidate findings
 ```
 
+**Delta audits** (`references/lifecycle.md`): the dependency audit stays **global** — manifests, lockfiles, and advisories are whole-project facts, not properties of the changed files — with emphasis on manifest/lockfile entries that changed in the delta range. Dependency scores are the only scores a delta audit produces.
+
 Phase 5 copies `scores.json`'s `dimensions`/`overall` and its enriched `dependencies` rows into `report-data.json` (`scores` + `dependencies` fields) — the HTML report renders the Scores section and the dependency table from them.
 
 ## Version resolution — static vs. sandbox

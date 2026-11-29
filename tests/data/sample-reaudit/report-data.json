@@ -1,0 +1,113 @@
+{
+  "meta": {
+    "target": "tests/fixture — tasks-api (re-audit sample)",
+    "mode": "static",
+    "lifecycle": "re-audit",
+    "started": "2026-11-29T09:00:00+00:00",
+    "completed": "2026-11-29T11:00:00+00:00",
+    "mainAuditor": "openrouter/~z-ai/glm-latest#high",
+    "reviewers": ["openrouter/~deepseek/deepseek-pro-latest#high", "openrouter/qwen/qwen3.8-flash#high"],
+    "goals": ["Security & attack surface"],
+    "depth": "full",
+    "auditedRevision": "5d3a9f1 (main)",
+    "previousReport": "audit-report-prev-20261120-080000/report-data.json",
+    "userNotes": "crafted re-audit sample: fix verification + score trend rendering"
+  },
+  "summary": {
+    "overallRisk": "medium",
+    "headline": "Most of the previous round's findings were fixed; the credential hygiene and the SQL parameterization still need work.",
+    "topFixes": [
+      "Purge the staging credentials from git history (rotation done, history rewrite still pending)",
+      "Parameterize the remaining SQL in storage/db.py"
+    ]
+  },
+  "findings": [
+    {
+      "id": "AUD-01",
+      "title": "SQL injection remains in fetch_task",
+      "severity": "high",
+      "category": "security",
+      "confidence": "high",
+      "evidence": "storage/db.py:49 — f\"SELECT * FROM tasks WHERE id = {task_id}\" still string-built",
+      "impact": "User-derived ids still read or modify any row.",
+      "recommendation": "Use parameterized queries; reject non-int ids.",
+      "verdicts": [
+        { "reviewer": "reviewer1", "model": "openrouter/~deepseek/deepseek-pro-latest#high", "verdict": "confirmed", "severityCheck": "agree" },
+        { "reviewer": "reviewer2", "model": "openrouter/qwen/qwen3.8-flash#high", "verdict": "confirmed", "severityCheck": "agree" }
+      ],
+      "adjudication": "confirmed"
+    },
+    {
+      "id": "AUD-02",
+      "title": "Weak password hashing still md5",
+      "severity": "high",
+      "category": "security",
+      "confidence": "high",
+      "evidence": "core/auth.py:12 — hashlib.md5(password.encode()) unchanged",
+      "impact": "Offline cracking of leaked hashes stays cheap.",
+      "recommendation": "Switch to bcrypt or argon2 with per-user salts.",
+      "verdicts": [
+        { "reviewer": "reviewer1", "model": "openrouter/~deepseek/deepseek-pro-latest#high", "verdict": "adjusted", "severityCheck": "should be critical, because auth is internet-facing" }
+      ],
+      "adjudication": "adjusted",
+      "adjudicationNote": "Kept high: the previous audit adjudicated this exact finding as high and the reviewers did not dispute the evidence — only the framing."
+    }
+  ],
+  "falseNegatives": [],
+  "notEvaluated": [
+    { "check": "runtime behavior", "reason": "static mode" }
+  ],
+  "reaudit": {
+    "previous": {
+      "report": "audit-report-prev-20261120-080000/report-data.json",
+      "completed": "2026-11-20T08:00:00+00:00",
+      "overallRisk": "high"
+    },
+    "summary": { "fixed": 2, "partiallyFixed": 1, "notFixed": 2, "regressed": 0, "obsolete": 1 },
+    "fixStatuses": [
+      { "previousId": "AUD-01", "title": "AWS-style credentials in git history", "severity": "critical",
+        "status": "partially-fixed",
+        "evidence": "keys rotated (deleted from working tree, `git log -p` still shows them); history rewrite pending",
+        "currentId": null },
+      { "previousId": "AUD-02", "title": "SQL injection in fetch_task", "severity": "high",
+        "status": "not-fixed",
+        "evidence": "storage/db.py:49 — f-string query unchanged",
+        "currentId": "AUD-01" },
+      { "previousId": "AUD-03", "title": "Missing auth on admin endpoints", "severity": "high",
+        "status": "fixed",
+        "evidence": "web/admin.py:14 — @require_login now wraps all admin routes; manual probe returns 401",
+        "currentId": null },
+      { "previousId": "AUD-04", "title": "yaml.load on task import", "severity": "high",
+        "status": "fixed",
+        "evidence": "core/loader.py:18 — yaml.safe_load(raw); yaml.load absent",
+        "currentId": null },
+      { "previousId": "AUD-05", "title": "Division by zero in progress", "severity": "medium",
+        "status": "not-fixed",
+        "evidence": "core/utils.py:8 — round(100 * done / total) unguarded",
+        "currentId": null },
+      { "previousId": "AUD-06", "title": "Flask debug mode in production path", "severity": "medium",
+        "status": "obsolete",
+        "evidence": "web/app.py — the DEBUG wiring this finding cited was removed in the config refactor",
+        "currentId": null }
+    ],
+    "scoreTrend": [
+      { "dimension": "security", "label": "Security posture", "previous": 4.0, "current": 6.9, "previousLabel": "poor", "currentLabel": "attention" },
+      { "dimension": "documentation", "label": "Documentation quality", "previous": 7.0, "current": 7.2, "previousLabel": "ok", "currentLabel": "ok" },
+      { "dimension": "test-coverage", "label": "Test coverage", "previous": 5.5, "current": 5.5, "previousLabel": "attention", "currentLabel": "attention" },
+      { "dimension": "code-quality", "label": "Code quality", "previous": 7.8, "current": 7.1, "previousLabel": "ok", "currentLabel": "ok" }
+    ]
+  },
+  "scores": {
+    "dimensions": {
+      "security": { "score": 6.9, "label": "attention", "detail": "two high findings remain from the previous round" },
+      "documentation": { "score": 7.2, "label": "ok", "detail": "README matches the code" },
+      "code-quality": { "score": 7.1, "label": "ok", "detail": "minor craftsmanship issues" },
+      "test-coverage": { "score": 5.5, "label": "attention", "detail": "security paths still untested" }
+    },
+    "overall": { "score": 6.7, "label": "attention", "detail": "mean of the evaluated dimensions" }
+  },
+  "auditLog": [
+    { "phase": "startup & lifecycle", "agent": "orchestrator", "summary": "detected previous run, archived it, recorded re-audit configuration" },
+    { "phase": "task audits", "agent": "main-auditor", "model": "openrouter/~z-ai/glm-latest#high", "summary": "fix-verification pass over 6 previous findings → fix-status.json" }
+  ]
+}

@@ -2,6 +2,8 @@
 
 The startup question (see `SKILL.md` Step 0) selects one of two modes. The mode is recorded in `audit-report/audit-context.md` and every subagent must respect it.
 
+**Mode is orthogonal to lifecycle** (fresh / resume / re-audit / delta — `references/lifecycle.md`): every lifecycle runs in either mode. A **resume keeps the recorded mode** — changing static↔sandbox mid-audit is a fresh audit, because it changes what the evidence can even say. Re-audits and deltas may pick either mode freely.
+
 ## Static check (read-only)
 
 **Definition**: the audit inspects the code as text. Nothing that produces side effects on the system or executes the audited software happens.

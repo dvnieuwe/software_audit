@@ -48,7 +48,9 @@ tests/
     ├── deps-data.json          would have written) — every scoring branch
     ├── quality-full/           all 10 quality data files (sandbox flavor)
     ├── quality-minimal/        static flavor: missing files, a11y n/a
-    └── sample-report/          a complete phase-5 report-data.json + stats
+    ├── sample-report/          a complete phase-5 report-data.json + stats
+    ├── sample-reaudit/          a finished re-audit: fix statuses + score trend
+    └── sample-delta/             a finished delta audit: scope + seams
 ```
 
 The fixture's git history is **materialized** by the runner (3 commits:
@@ -64,16 +66,21 @@ keys — fake, but pattern-real.
 | `layout-detection` | `detect_layout.py`: single-repo, monorepo (workspaces), multi-repo, snapshot-without-git note |
 | `stats-baseline` | `collect_stats.py` totals, ratios, per-language lines, top files |
 | `code-metrics` | `analyze_code.py`: the 59-line `reconcile` function, `fmt_task` duplication (6 blocks / 22 lines) |
-| `arch-graph` | `analyze_arch.py`: 4 modules, the core↔storage cycle, fan-in hotspots, external imports |
+| `arch-graph` | `analyze_arch.py`: 4 modules, the core↔storage cycle, fan-in hotspots, external imports, `edgeList` for the delta impact scope |
 | `deps-scoring` | `score_dependencies.py`: every freshness status, the −6/dep advisory cap, all license categories, weak-copyleft-with-note concern, unknown-severity advisory, computed notes |
 | `quality-scoring-full` | `score_quality.py` with all data files: 13 dimension scores + overall, hand-verified against the documented formulas |
 | `quality-scoring-minimal` | missing-file → *not evaluated* notes, not-applicable a11y, weighted-reweight path (technical rating absent), overall = mean of the evaluated only |
 | `git-history` | 3 commits, the deleted secret findable in `git log -p`, absent from the working tree |
 | `seed-inventory` | every planted issue still exists in the fixture (guards against accidental edits) |
+| `pin-revision` | `pin_revision.py`: git pin (commit, branch, dirty list, targetPrefix), `--check` exit 0 = unchanged · 1 = changed, tree-fingerprint mode for snapshots |
+| `audit-state` | `audit_state.py`: fresh / interrupted / complete classification, per-phase status, per-agent resume plan with dirty propagation, corrupt-artifact flag, target-change warning, `failures.json` surfacing |
+| `collect-changes` | `collect_changes.py`: added/modified/renamed statuses with `oldPath`, aggregation, commit count over the range, impact scope from the import graph, internal seams, loud failure on an unresolvable base |
 | `report-build` | `build_report.py`: marker injection, `</` escaping of hostile titles (no script-tag breakout), data strings present |
+| `lifecycle-reports` | `build_report.py` renders the re-audit section (fix statuses, `currentId` links, score trend) and the delta section (base → head, seams, scope note) from the lifecycle fixtures |
 | `deck-build` | `build_deck.py`: MARP frontmatter, slide-count bands, rejected-findings / false-negatives / scorecard sections, numbers from `stats.json` |
+| `lifecycle-decks` | `build_deck.py` renders the fix-verification and delta-scope slides for lifecycle data — and **no** lifecycle slides for a fresh report |
 | `grader-selftest` | `grade_report.py` catches the seeds it must, flags severity misses, and reports misses honestly |
-| `schema-checks` | crafted data and the sample report-data validate against the documented shapes (incl. the adjudicationNote-required rule) |
+| `schema-checks` | crafted data and the sample reports validate against the documented shapes (incl. the adjudicationNote-required rule, lifecycle enums, fix-status statuses, delta fields) |
 
 Filter with `-k <substring>`, list with `--list`.
 

@@ -2,6 +2,8 @@
 
 Ten task agents (phase 2) cover the thirteen quality dimensions. Data flows like the dependency scores: **agents gather evidenced data into JSON, scripts compute every score**.
 
+**Delta audits do not produce quality scores** (`references/lifecycle.md`): task agents in a delta run are scoped to the changed files + impact modules, so their data describes a subset — scoring the whole project from it would be fake. `score_quality.py` is not run; `quality-scores.json` stays absent; the quality dimensions read *not evaluated (delta scope)*. Dependency scoring is unaffected (manifest-global facts).
+
 ```
 documentation-auditor ──► audit-report/docs-data.json ─┐
 code-quality-auditor ────► quality-data.json ◄── scripts/analyze_code.py → analysis.json
@@ -285,7 +287,7 @@ All scores 0–10 (10 best). Labels: `good` ≥ 8.5, `ok` ≥ 7, `attention` ≥
 
 ## Phase 5 assembly
 
-`report-data.json`'s `scores` merges both score files (rules in `references/report-data.md`): `dimensions` = union of `scores.json` (dependency) + `quality-scores.json` (quality); `overall` = mean of **all** evaluated dimensions, rounded to 1 decimal, labeled with the same thresholds. The dependency `dependencies` rows come from `scores.json` as before.
+`report-data.json`'s `scores` merges both score files (rules in `references/report-data.md`): `dimensions` = union of `scores.json` (dependency) + `quality-scores.json` (quality); `overall` = mean of **all** evaluated dimensions, rounded to 1 decimal, labeled with the same thresholds. The dependency `dependencies` rows come from `scores.json` as before. **In a re-audit**, `scoreTrend` additionally carries the previous report's dimension values verbatim next to the current ones (`references/report-data.md`); **in a delta**, only the dependency scores exist and the Scores section says why.
 
 ## Verification
 

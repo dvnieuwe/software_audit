@@ -107,6 +107,12 @@ def run(cmd: list[str], cwd: Path | None = None, env_extra: dict | None = None) 
     return proc.stdout
 
 
+def run_code(cmd: list[str], cwd: Path | None = None) -> tuple[int, str]:
+    """Like run(), but tolerates a non-zero exit — returns (code, combined output)."""
+    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    return proc.returncode, (proc.stdout + "\n" + proc.stderr).strip()
+
+
 def run_skill_script(skill: Path, script: str, *args: str) -> None:
     run([sys.executable, str(skill / "scripts" / script), *args])
 
@@ -362,6 +368,272 @@ def check_git_history(fixture_repo: Path) -> None:
         fail(f"history messages wrong: {log_oneline}")
 
 
+def check_pin_revision(skill: Path, work: Path, fixture_repo: Path) -> None:
+    """pin_revision.py: git pin, --check change detection, tree fingerprint mode."""
+    pin_script = skill / "scripts" / "pin_revision.py"
+
+    # git pin on the clean materialized fixture
+    rev = work / "revision.json"
+    run_skill_script(skill, "pin_revision.py", str(fixture_repo), "--out", str(rev))
+    doc = load_json(rev)
+    if doc.get("schema") != "software-audit/revision@1":
+        fail(f"revision.json schema tag wrong: {doc.get('schema')}")
+    pin = doc.get("pin") or {}
+    if pin.get("kind") != "git":
+        fail(f"materialized fixture must pin as git, got {pin.get('kind')}")
+    g = pin.get("git") or {}
+    if not g.get("commit") or g.get("branch") != "main" or g.get("dirtyFileCount") != 0:
+        fail(f"git pin fields wrong: {g}")
+    if g.get("dirtyFiles"):
+        fail(f"clean fixture pinned with dirty files: {g['dirtyFiles']}")
+    if g.get("targetPrefix") != "":
+        fail(f"repo-root target should have empty prefix, got {g.get('targetPrefix')!r}")
+
+    # unchanged → exit 0
+    code, out = run_code([sys.executable, str(pin_script), str(fixture_repo), "--check", str(rev)])
+    if code != 0 or "unchanged" not in out:
+        fail(f"--check on an unchanged target must exit 0 and say unchanged, got ({code}) {out[:200]}")
+
+    # dirty a file → exit 1
+    probe = fixture_repo / "web" / "app.py"
+    original = probe.read_text(encoding="utf-8")
+    probe.write_text(original + "\n# resume probe\n", encoding="utf-8")
+    try:
+        code, out = run_code([sys.executable, str(pin_script), str(fixture_repo), "--check", str(rev)])
+        if code != 1 or "CHANGED" not in out:
+            fail(f"--check on a dirty target must exit 1 and say CHANGED, got ({code}) {out[:200]}")
+    finally:
+        probe.write_text(original, encoding="utf-8")
+
+    # tree fingerprint mode: a snapshot copy outside any git repo
+    snap = work / "tree-snapshot"
+    shutil.copytree(FIXTURE, snap)
+    tree_rev = work / "tree-revision.json"
+    run_skill_script(skill, "pin_revision.py", str(snap), "--out", str(tree_rev))
+    doc = load_json(tree_rev)
+    pin = doc.get("pin") or {}
+    if pin.get("kind") != "tree" or not (pin.get("tree") or {}).get("fingerprint"):
+        fail(f"snapshot outside git must pin as tree with a fingerprint, got {pin}")
+    t = pin.get("tree") or {}
+    if len(t.get("fingerprint", "")) != 64 or t.get("fileCount", 0) < 5:
+        fail(f"fingerprint shape wrong: {t}")
+    code, out = run_code([sys.executable, str(pin_script), str(snap), "--check", str(tree_rev)])
+    if code != 0:
+        fail(f"unchanged snapshot must --check exit 0, got ({code}) {out[:200]}")
+    (snap / "extra-note.md").write_text("# a new file changes the fingerprint\n", encoding="utf-8")
+    code, out = run_code([sys.executable, str(pin_script), str(snap), "--check", str(tree_rev)])
+    if code != 1:
+        fail(f"changed snapshot must --check exit 1, got ({code}) {out[:200]}")
+
+
+def check_audit_state(skill: Path, work: Path, fixture_repo: Path) -> None:
+    """audit_state.py: fresh / interrupted / complete / corrupt + resume plan."""
+    state_script = skill / "scripts" / "audit_state.py"
+
+    def state_json(audit_dir: Path, target: str | None = None) -> dict:
+        cmd = [sys.executable, str(state_script), str(audit_dir), "--json"]
+        if target:
+            cmd += ["--target", target]
+        return json.loads(run(cmd))
+
+    # fresh: nothing there
+    st = state_json(work / "state-empty")
+    if st.get("lifecycle") != "fresh":
+        fail(f"empty dir must classify as fresh, got {st.get('lifecycle')}")
+    if st.get("resumePlan") is not None:
+        fail("fresh dir must not produce a resume plan")
+
+    # complete: REPORT.md + valid report-data.json (the crafted sample)
+    complete = work / "state-complete"
+    complete.mkdir()
+    shutil.copy(DATA / "sample-report" / "report-data.json", complete / "report-data.json")
+    (complete / "REPORT.md").write_text("# Report\n\nsample\n", encoding="utf-8")
+    st = state_json(complete)
+    if st.get("lifecycle") != "complete":
+        fail(f"valid report-data.json + REPORT.md must classify as complete, got {st.get('lifecycle')}")
+    if not any("re-audit" in n for n in st.get("notes", [])):
+        fail(f"a complete run must be told the re-audit/delta/fresh options, got {st.get('notes')}")
+    if st.get("resumePlan") is not None:
+        fail("a complete run must not get a resume plan")
+
+    # interrupted: phases 0-1 complete, two of three planned agents missing,
+    # one agent corrupt, target moved since the recorded revision
+    part = work / "state-partial"
+    (part / "evidence").mkdir(parents=True)
+    (part / "audit-context.md").write_text("# Audit context\n", encoding="utf-8")
+    (part / "layout.json").write_text('{"schema":"software-audit/layout@1","layout":"single-repo"}', encoding="utf-8")
+    (part / "plan.json").write_text(json.dumps({
+        "schema": "software-audit/plan@1", "lifecycle": "fresh", "mode": "sandbox",
+        "depth": "full",
+        "agents": ["security-auditor", "dependency-auditor", "code-quality-auditor"],
+    }), encoding="utf-8")
+    (part / "revision.json").write_text(json.dumps({
+        "schema": "software-audit/revision@1", "target": str(fixture_repo),
+        "pin": {"kind": "git", "git": {"commit": "dead0000", "short": "dead000",
+                                       "branch": "main", "dirtyFileCount": 0,
+                                       "dirtyFiles": []}, "tree": None},
+    }), encoding="utf-8")
+    (part / "recon.md").write_text("# recon\n", encoding="utf-8")
+    (part / "stats.json").write_text('{"schema":"software-audit/stats@1"}', encoding="utf-8")
+    (part / "security-data.json").write_text('{"schema":"software-audit/security@1"}', encoding="utf-8")
+    (part / "quality-data.json").write_text("{ not json", encoding="utf-8")  # corrupt
+
+    st = state_json(part, target=str(fixture_repo))
+    if st.get("lifecycle") != "interrupted":
+        fail(f"partial dir must classify as interrupted, got {st.get('lifecycle')}")
+    if st["phases"]["0"]["status"] != "complete" or st["phases"]["1"]["status"] != "complete":
+        fail(f"phases 0/1 should be complete, got {st['phases']}")
+    if st["phases"]["2"]["status"] != "partial":
+        fail(f"phase 2 should be partial, got {st['phases']['2']}")
+    agents = st.get("agents") or {}
+    if agents.get("security-auditor", {}).get("done") is not True:
+        fail(f"security-auditor with output present must be done, got {agents}")
+    if agents.get("dependency-auditor", {}).get("done") is not False:
+        fail(f"dependency-auditor without output must be missing, got {agents}")
+    plan = st.get("resumePlan") or {}
+    if sorted(plan.get("rerunAgents") or []) != ["code-quality-auditor", "dependency-auditor"]:
+        fail(f"resume plan must re-run the missing agents, got {plan.get('rerunAgents')}")
+    if [p for p in plan.get("rerunPhases") or []] != ["2", "3", "4", "5"]:
+        fail(f"dirty propagation must re-run phases 3-5 after a partial phase 2, got {plan.get('rerunPhases')}")
+    if st.get("target", {}).get("changed") is not True:
+        fail(f"fake recorded pin must report the target as changed, got {st.get('target')}")
+    if not any("corrupt" in n for n in st.get("notes", [])):
+        fail(f"corrupt quality-data.json must be flagged for rename+re-run, got {st.get('notes')}")
+
+    # recorded failures surface
+    (part / "failures.json").write_text(json.dumps({
+        "schema": "software-audit/failures@1",
+        "failures": [{"phase": "2", "agent": "crash-hunter", "attempt": 1,
+                      "error": "timeout", "recorded": "2026-11-29T10:00:00+00:00"}],
+    }), encoding="utf-8")
+    st = state_json(part)
+    if not st.get("failures"):
+        fail("failures.json entries must surface in the state report")
+    if not any("crash-hunter" in n for n in st.get("notes", [])):
+        fail(f"recorded agent failures must be summarized in the notes, got {st.get('notes')}")
+
+
+def check_collect_changes(skill: Path, work: Path, _fixture_repo: Path) -> None:
+    """collect_changes.py: statuses, aggregation, impact scope, seams."""
+    repo = materialize_fixture(work / "changes-repo")
+    base = run(["git", "-C", str(repo), "rev-parse", "HEAD"]).strip()
+
+    git = ["git", "-C", str(repo), "-c", "user.name=Fixture Developer",
+           "-c", "user.email=dev@example.invalid", "-c", "commit.gpgsign=false"]
+    # two commits: modify db.py + add newmod.py, then rename utils.py → util.py
+    (repo / "storage" / "db.py").write_text(
+        (repo / "storage" / "db.py").read_text(encoding="utf-8") + "\n# modified\n", encoding="utf-8")
+    (repo / "core" / "newmod.py").write_text("print('new')\n", encoding="utf-8")
+    run(git + ["add", "-A"])
+    run(git + ["commit", "-m", "modify db + add newmod"])
+    run(git + ["mv", "core/utils.py", "core/util.py"])
+    run(git + ["commit", "-m", "rename utils"])
+
+    arch_out = work / "arch.json"
+    run_skill_script(skill, "analyze_arch.py", str(repo), "--out", str(arch_out))
+    arch = load_json(arch_out)
+    if not arch.get("edgeList"):
+        fail("analyze_arch.py must now emit its edgeList (feeds the delta impact scope)")
+
+    out = work / "changed.json"
+    run_skill_script(skill, "collect_changes.py", str(repo), "--base", base,
+                     "--out", str(out), "--impact", str(arch_out))
+    doc = load_json(out)
+    if doc.get("schema") != "software-audit/changes@1":
+        fail(f"changed-files.json schema tag wrong: {doc.get('schema')}")
+    if doc["base"]["commit"] != base:
+        fail(f"base commit not recorded verbatim: {doc['base']}")
+    if doc.get("commits") != 2:
+        fail(f"expected 2 commits over the range, got {doc.get('commits')}")
+    by_path = {f["path"]: f for f in doc["files"]}
+    if sorted(by_path) != ["core/newmod.py", "core/util.py", "storage/db.py"]:
+        fail(f"changed set wrong: {sorted(by_path)}")
+    if by_path["core/newmod.py"]["status"] != "added":
+        fail(f"newmod must be added, got {by_path['core/newmod.py']}")
+    if by_path["storage/db.py"]["status"] != "modified":
+        fail(f"db.py must be modified, got {by_path['storage/db.py']}")
+    if by_path["core/util.py"]["status"] != "renamed" or by_path["core/util.py"].get("oldPath") != "core/utils.py":
+        fail(f"rename must carry the old path, got {by_path['core/util.py']}")
+    if doc["byStatus"].get("renamed") != 1 or doc["byStatus"].get("added") != 1 or doc["byStatus"].get("modified") != 1:
+        fail(f"byStatus wrong: {doc['byStatus']}")
+    if doc["byModule"].get("core") != 2 or doc["byModule"].get("storage") != 1:
+        fail(f"byModule wrong: {doc['byModule']}")
+    impact = doc.get("impact") or {}
+    mods = impact.get("modules") or {}
+    if list(mods) != ["web"]:
+        fail(f"impact scope = direct unchanged importers of changed modules, got {mods}")
+    if not any("core/utils" in f or f == "web/api.py" for f in mods.get("web", [])):
+        fail(f"web impact files must list the module's files, got {mods.get('web')}")
+    if sorted(impact.get("seams") or []) != ["core → storage", "storage → core"]:
+        fail(f"seams = changed modules importing each other, got {impact.get('seams')}")
+
+    # base that does not resolve → loud failure, no output file
+    bad = work / "changed-bad.json"
+    code, out_err = run_code([sys.executable, str(skill / "scripts" / "collect_changes.py"),
+                              str(repo), "--base", "no-such-ref", "--out", str(bad)])
+    if code == 0 or bad.exists():
+        fail("an unresolvable base must fail loudly and write nothing")
+
+
+def check_lifecycle_report_build(skill: Path, work: Path) -> None:
+    """build_report.py renders the re-audit and delta sections when the data is there."""
+    for name, needles in (
+        ("sample-reaudit", ["RE-AUDIT", "Score trend", "previous → current", "partially-fixed",
+                            '"currentId": "AUD-01"', "storage/db.py:49",
+                            "Fixed since last audit",
+                            "5d3a9f1", "audit-report-prev-20261120-080000"]),
+        ("sample-delta", ["DELTA AUDIT", "b233c37", "8677ebc", '"filesChanged": 18',
+                          "core → storage", "deliberately not evaluated in this delta run",
+                          '"commits": 12']),
+    ):
+        data = DATA / name / "report-data.json"
+        out = work / f"REPORT-{name}.html"
+        run_skill_script(skill, "build_report.py", str(data), str(out))
+        html = out.read_text(encoding="utf-8")
+        if MARKER in html:
+            fail(f"{name}: marker not replaced")
+        for needle in needles:
+            if needle not in html:
+                fail(f"{name} REPORT.html should contain {needle!r}")
+        if len(html) < 15000:
+            fail(f"{name} REPORT.html suspiciously small ({len(html)} bytes)")
+
+
+def check_lifecycle_deck_build(skill: Path, work: Path) -> None:
+    """build_deck.py renders lifecycle slides for re-audit and delta data."""
+    # re-audit
+    out_dir = work / "decks-reaudit"
+    run_skill_script(skill, "build_deck.py", str(DATA / "sample-reaudit" / "report-data.json"),
+                     "--out-dir", str(out_dir))
+    exec_md = (out_dir / "presentation-executive.md").read_text(encoding="utf-8")
+    tech_md = (out_dir / "presentation-technical.md").read_text(encoding="utf-8")
+    for needle in ("## Since the last audit", "fix verification", "Still open"):
+        if needle not in exec_md:
+            fail(f"re-audit executive deck should contain {needle!r}")
+    for needle in ("## Fix verification", "AUD-02", "## Score trend", "▲"):
+        if needle not in tech_md:
+            fail(f"re-audit technical deck should contain {needle!r}")
+    # delta
+    out_dir = work / "decks-delta"
+    run_skill_script(skill, "build_deck.py", str(DATA / "sample-delta" / "report-data.json"),
+                     "--out-dir", str(out_dir))
+    exec_md = (out_dir / "presentation-executive.md").read_text(encoding="utf-8")
+    tech_md = (out_dir / "presentation-technical.md").read_text(encoding="utf-8")
+    if "## What this delta audit covered" not in exec_md:
+        fail("delta executive deck should contain the coverage slide")
+    for needle in ("## Delta scope", "Seams", "## Lifecycle"):
+        if needle not in tech_md:
+            fail(f"delta technical deck should contain {needle!r}")
+    # a plain (fresh) report must NOT invent lifecycle slides
+    out_dir = work / "decks-fresh"
+    run_skill_script(skill, "build_deck.py", str(DATA / "sample-report" / "report-data.json"),
+                     "--out-dir", str(out_dir))
+    exec_md = (out_dir / "presentation-executive.md").read_text(encoding="utf-8")
+    for needle in ("## Since the last audit", "## What this delta audit covered"):
+        if needle in exec_md:
+            fail(f"a fresh report must not contain the {needle!r} slide")
+
+
 SEED_MARKERS: list[tuple[str, list[str], list[str]]] = [
     # (file, must-contain, must-not-contain) — protects every planted issue
     ("core/config.py",
@@ -573,6 +845,49 @@ def check_schemas() -> None:
             if "schema" not in doc:
                 fail(f"{jf} lacks a schema tag")
 
+    # lifecycle samples: re-audit + delta
+    FIX_STATUS_ENUM = ["fixed", "partially-fixed", "not-fixed", "regressed", "obsolete"]
+    LIFE_ENUM = ["fresh", "resume", "re-audit", "delta"]
+    FIXTURE_LIFECYCLE = {"sample-reaudit": "re-audit", "sample-delta": "delta"}
+    for name, expected_life in FIXTURE_LIFECYCLE.items():
+        doc = load_json(DATA / name / "report-data.json")
+        rmeta = doc.get("meta") or {}
+        if rmeta.get("lifecycle") not in LIFE_ENUM:
+            fail(f"{name}: meta.lifecycle must be one of {LIFE_ENUM}, got {rmeta.get('lifecycle')!r}")
+        if rmeta.get("lifecycle") != expected_life:
+            fail(f"{name}: fixture should exercise its own lifecycle, got {rmeta.get('lifecycle')!r}")
+
+    ra = load_json(DATA / "sample-reaudit" / "report-data.json")
+    reaudit = ra.get("reaudit") or {}
+    if not isinstance(reaudit.get("previous"), dict) or not reaudit["previous"].get("report"):
+        fail("sample-reaudit: reaudit.previous.report is required")
+    statuses = reaudit.get("fixStatuses") or []
+    if not statuses or any(s.get("status") not in FIX_STATUS_ENUM for s in statuses):
+        fail(f"sample-reaudit: every fixStatus must be one of {FIX_STATUS_ENUM}")
+    if any(not s.get("evidence") or "previousId" not in s for s in statuses):
+        fail("sample-reaudit: every fixStatus needs previousId + current-code evidence")
+    if sum((reaudit.get("summary") or {}).values()) != len(statuses):
+        fail("sample-reaudit: summary counts must sum to the fixStatuses count "
+             "(they must account for every kept previous finding)")
+    for t in reaudit.get("scoreTrend") or []:
+        if not {"dimension", "previous", "current"} <= set(t):
+            fail("sample-reaudit: scoreTrend entries need dimension + previous + current")
+
+    dl = load_json(DATA / "sample-delta" / "report-data.json")
+    delta = dl.get("delta") or {}
+    for key in ("base", "commits", "filesChanged", "byStatus", "topDirs", "impactModules",
+                 "seams", "scopeNote"):
+        if key not in delta:
+            fail(f"sample-delta: delta.{key} is required")
+    KNOWN_NE_REASONS = ("static mode", "out of scope (quick scan)", "delta scope",
+                       "agent failed", "missing tooling")
+    for ne in (dl.get("notEvaluated") or []):
+        reason = str(ne.get("reason") or "")
+        if not any(reason == p or reason.startswith(p + " ") or reason.startswith(p + " —")
+                   for p in KNOWN_NE_REASONS):
+            fail(f"sample-delta: not-evaluated reason must start with a known reason "
+                 f"({', '.join(KNOWN_NE_REASONS)}), got {reason!r}")
+
 
 # ------------------------------------------------------------------ test registry
 
@@ -591,10 +906,20 @@ TESTS: list[tuple[str, str, object]] = [
      lambda s, w, f: check_git_history(f)),
     ("seed-inventory", "every planted ground-truth issue still exists",
      lambda s, w, f: check_seed_inventory()),
+    ("pin-revision", "pin_revision: git pin, --check change detection, tree fingerprint",
+     lambda s, w, f: check_pin_revision(s, w, f)),
+    ("audit-state", "audit_state: fresh / interrupted / complete, resume plan, failures",
+     lambda s, w, f: check_audit_state(s, w, f)),
+    ("collect-changes", "collect_changes: statuses, aggregation, impact scope, seams",
+     lambda s, w, f: check_collect_changes(s, w, f)),
     ("report-build", "build_report HTML: injection + escaping", 
      lambda s, w, f: check_report_build(s, w)),
+    ("lifecycle-reports", "build_report renders re-audit + delta sections",
+     lambda s, w, f: check_lifecycle_report_build(s, w)),
     ("deck-build", "build_deck MARP decks: frontmatter, slides, numbers",
      lambda s, w, f: check_deck_build(s, w)),
+    ("lifecycle-decks", "build_deck renders re-audit + delta slides (and none for fresh)",
+     lambda s, w, f: check_lifecycle_deck_build(s, w)),
     ("grader-selftest", "grade_report matches the ground truth correctly",
      lambda s, w, f: check_grader(w)),
     ("schema-checks", "crafted data and sample report-data validate",

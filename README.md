@@ -13,14 +13,19 @@ User: "Audit this project"
 ┌─────────────────────────────────────────────────────────────┐
 │  software-audit skill (orchestrator)                        │
 │                                                             │
-│  Step 0  asks the user four questions (one prompt):         │
-│            1. goals & priority areas — tailors the audit    │
-│            2. depth: quick scan or full audit               │
-│            3. model & effort lineup (defaults below)        │
-│            4. audit mode: static check or sandbox           │
+│  Step 0  detect previous runs (scripts/audit_state.py),    │
+│            then ask: resume an interrupted audit,          │
+│            re-audit a finished one, delta-audit what        │
+│            changed, or fresh — then the four scoping        │
+│            questions (goals, depth, model lineup, mode)      │
+│                                                             │
+│  0  pin the audited revision → revision.json + plan.json    │
+│            + audit-context.md                               │
 │                                                             │
 │  1  explore + stats-collector ── recon + baseline numbers   │
-│  2  task agents ── evidence, candidate findings, scores     │
+│     (delta: + changed-files.json — impact scope & seams)    │
+│  2  task agents ── evidence, candidate findings, scores      │
+│     (re-audit: + main-auditor fix-verification pass)        │
 │  3  main-auditor ── synthesis → findings register           │
 │  4  reviewer1 + reviewer2 ── independent cross-review       │
 │     cross-verification (parallel, different model families) │
@@ -49,6 +54,34 @@ is a genuine second opinion, not an echo.
 - **Sandbox audit** — additionally installs dependencies, builds, runs tests, and executes
   the software inside this sandbox to verify findings empirically. Always contained: nothing
   leaves the sandbox, no real credentials, every run time-boxed.
+
+## Audit lifecycles
+
+Every run starts with `scripts/audit_state.py` — the disk *is* the ledger, so what exists
+is what finished — and picks one of four lifecycles (`references/lifecycle.md`):
+
+- **Fresh** — nothing to resume: the normal full pipeline.
+- **Resume** — an earlier audit was interrupted; continue exactly where it stopped. The
+  detector reports per-phase and per-agent completion, and the orchestrator re-runs only
+  what is missing **plus everything downstream of it** (a re-run phase invalidates its
+  dependents — verdicts against a rewritten register are stale, not evidence). Resume is
+  offered only when the target is *unchanged* since the recorded revision
+  (`scripts/pin_revision.py`); changed targets get a fresh or a delta audit. Failed agents
+  retry once, then report *not evaluated (agent failed)* — never silently clean.
+- **Re-audit** — a finished audit exists: a full new audit **plus** a fix-verification pass
+  (every kept finding of the previous report re-derived against the current code →
+  `fix-status.json`: fixed / partially-fixed / not-fixed / regressed / obsolete) and a score
+  trend (previous vs current per dimension). The previous run is archived untouched to
+  `audit-report-prev-<stamp>/` — two runs never share a directory.
+- **Delta** — audit **only what changed** since a base (default: the previous audit's
+  recorded revision): `scripts/collect_changes.py` produces `changed-files.json` with the
+  changed files, the **impact scope** (modules importing changed modules), and the **seams**
+  (changed modules importing each other). Task agents scope to it; everything outside is
+  *not evaluated (delta scope)*. Whole-project quality scores are **not** computed on a
+  subset — honesty over coverage. Dual review is never narrowed: reviewers verify delta
+  findings at their integration points.
+
+The mode (static/sandbox) and the lifecycle are orthogonal; a resume keeps the recorded mode.
 
 ## Tailoring
 
@@ -90,6 +123,7 @@ software_audit/
             ├── references/
             │   ├── models.md              model lineup & override rules
             │   ├── modes.md               static vs. sandbox definitions
+            │   ├── lifecycle.md           fresh / resume / re-audit / delta: detection, fix verification, delta scoping
             │   ├── orchestration.md       phases, registry, finding/verdict formats, report layout
             │   ├── report-data.md         JSON schema for the interactive report data
             │   ├── stats.md               JSON schema + definitions for the quantitative baseline
@@ -104,9 +138,12 @@ software_audit/
             │   ├── collect_stats.py       collects the baseline: size, LOC/doc/test, per language
             │   ├── score_dependencies.py  scores the dependency data: freshness, vulnerability, license
             │   ├── analyze_code.py        measures duplication, long functions, long files
-            │   ├── analyze_arch.py        import graph: fan-in/fan-out, cycles, hotspots
+            │   ├── analyze_arch.py        import graph: fan-in/fan-out, cycles, edgeList, hotspots
             │   ├── detect_layout.py       single-repo / monorepo / multi-repo detection
-            │   └── score_quality.py       scores docs/completeness/quality/patterns/tests/AI/cicd/security/perf/arch/a11y
+            │   ├── score_quality.py       scores docs/completeness/quality/patterns/tests/AI/cicd/security/perf/arch/a11y
+            │   ├── audit_state.py          detects fresh / interrupted / complete audits + the resume plan
+            │   ├── pin_revision.py          pins the audited revision (git commit + dirty state, or tree fingerprint)
+            │   └── collect_changes.py      delta inventory: changed files, impact scope, seams
             └── assets/
                 └── report-template.html   self-contained interactive report template
 ```
@@ -188,10 +225,20 @@ dimensions plus stability/security findings, all through the dual-review adjudic
   `report-data.json` like every other report; rendering via marp-cli is sandbox-only
 - ✅ End-to-end test fixture — `tests/`: a deliberately flawed sample repo
   (`tests/fixture`, ~33 planted issues incl. secrets in git history), a
-  deterministic 13-test regression suite over every script with hand-verified
+  deterministic 18-test regression suite over every script with hand-verified
   golden values (`python3 tests/run_tests.py`), crafted data covering every
   scoring branch, and a ground-truth grader that scores live audits of the
   fixture by recall (`tests/grade_report.py`) — see `tests/README.md`
+- ✅ Audit lifecycles — resume / re-audit / delta (`references/lifecycle.md`):
+  `scripts/audit_state.py` classifies an existing `audit-report/` (fresh /
+  interrupted / complete) and derives the resume plan with dirty propagation;
+  `scripts/pin_revision.py` pins the audited revision (resume compares pins,
+  delta consumes one as its base); `scripts/collect_changes.py` produces the
+  delta inventory (`changed-files.json`: changed files, impact scope, seams);
+  re-audits add the `main-auditor` fix-verification pass (`fix-status.json`)
+  plus the fix table & score trend in every report; delta audits scope the
+  task agents and skip whole-project quality scoring — dual review is never
+  narrowed. Previous runs are archived to `audit-report-prev-<stamp>/`
 
 The finding and verdict formats are defined both in
 `references/orchestration.md` (canonical) and in the agent system prompts — keep them in

@@ -38,6 +38,7 @@ You are **architecture-auditor**, the architecture agent in a multi-agent softwa
 1. Read `audit-report/audit-context.md` — target and **audit mode**.
 2. Read `audit-report/recon.md` (structure, frameworks, components) and `audit-report/stats.json` (largest files, per-language weight).
 3. Read `references/quality.md` from the software-audit skill — your data schema (`arch-data.json`) and scoring rules. Follow it.
+4. **Delta audits only**: when `audit-report/changed-files.json` exists, read it first — your spawn prompt scopes you to the changed files plus the impact modules, and `impact.seams` names the changed modules that import each other: judge the architecture of the delta (boundaries the change crosses, new coupling) with full rigor; the unchanged structure is *out of delta scope*: say so in your notes, never report it as clean.
 
 ## Your job
 

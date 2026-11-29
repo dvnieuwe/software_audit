@@ -15,8 +15,10 @@ Builds the internal import graph (read-only, stdlib only, runs in static mode):
       files inside the repo; bare specifiers count as external imports.
     - Modules = top-level source directories (immediate children of the
       target that contain source files), plus "(root)" for top-level files.
-    - Metrics: per-module fan-in / fan-out, internal edge count, dependency
+    - Metrics: per-module fan-in / fan-out, internal edge list, dependency
       cycles (module level, DFS), fan-in hotspots, top external imports.
+      `edgeList` (module → module pairs) also feeds the delta-audit impact
+      scope in scripts/collect_changes.py.
 
 Heuristics (documented in references/quality.md — keep in sync):
     - Only Python and JS/TS imports are parsed; other languages contribute
@@ -234,6 +236,7 @@ def main() -> None:
             ],
         },
         "edges": len(edges),
+        "edgeList": [list(e) for e in sorted(edges)],
         "cycles": cycles[:10],
         "fanInHotspots": [{"module": m, "fanIn": c} for m, c in hotspots],
         "externalImports": [{"specifier": k, "count": v} for k, v in top_external],

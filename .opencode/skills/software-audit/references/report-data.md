@@ -19,12 +19,16 @@ python3 scripts/build_report.py audit-report/report-data.json audit-report/REPOR
   "meta": {
     "target": "string — path(s) / repo audited",
     "mode": "static | sandbox",
+    "lifecycle": "fresh | resume | re-audit | delta — optional, omitted means fresh",
     "started": "ISO-8601 date",
     "completed": "ISO-8601 date",
     "mainAuditor": "model ref, e.g. openrouter/~z-ai/glm-latest#high",
     "reviewers": ["model ref", "..."],
     "goals": ["the user's priority areas, verbatim from step 0 — e.g. 'Security & attack surface'"],
     "depth": "full | quick scan — optional, omitted means full",
+    "auditedRevision": "commit short + branch, or tree fingerprint — verbatim from revision.json",
+    "previousReport": "path to the previous run's report-data.json — re-audit / delta only",
+    "deltaBase": "base revision the delta starts from — delta only",
     "userNotes": "string — optional"
   },
   "summary": {
@@ -67,8 +71,35 @@ python3 scripts/build_report.py audit-report/report-data.json audit-report/REPOR
     }
   ],
   "notEvaluated": [
-    { "check": "what was not evaluated", "reason": "static mode | out of scope (quick scan) | missing tooling | …" }
+    { "check": "what was not evaluated", "reason": "static mode | out of scope (quick scan) | delta scope | agent failed | missing tooling | …" }
   ],
+  "reaudit": {
+    "schema-note": "re-audit only — transcribed from fix-status.json (phase 3) + both reports' scores; omitted in every other lifecycle",
+    "previous": { "report": "audit-report-prev-…/report-data.json", "completed": "ISO",
+                  "overallRisk": "high", "resumed": false },
+    "summary": { "fixed": 3, "partiallyFixed": 1, "notFixed": 4, "regressed": 0, "obsolete": 1 },
+    "fixStatuses": [
+      { "previousId": "AUD-01", "title": "SQL injection in fetch_task", "severity": "high",
+        "status": "fixed | partially-fixed | not-fixed | regressed | obsolete",
+        "evidence": "storage/db.py:51 — parameterized; repro re-run, no injection",
+        "currentId": "AUD-03 | null" }
+    ],
+    "scoreTrend": [
+      { "dimension": "documentation", "label": "Documentation quality",
+        "previous": 6.5, "current": 7.2,
+        "previousLabel": "attention", "currentLabel": "ok" }
+    ]
+  },
+  "delta": {
+    "schema-note": "delta only — copied verbatim from changed-files.json; omitted in every other lifecycle",
+    "base": "rev spec", "baseCommit": "…", "headCommit": "…",
+    "commits": 12, "filesChanged": 18,
+    "byStatus": { "added": 3, "modified": 12, "deleted": 3 },
+    "topDirs": [ { "dir": "web", "files": 9 } ],
+    "impactModules": ["storage", "core"],
+    "seams": ["core → storage"],
+    "scopeNote": "one sentence — what this delta audit covered and what it deliberately did not"
+  },
   "scores": {
     "schema-note": "assembled in phase 5: dimensions = scores.json (dependency) ∪ quality-scores.json (quality); overall = mean of all evaluated dimensions",
     "dimensions": {
@@ -119,7 +150,10 @@ Only `meta` and `findings` are required; every other section may be an empty arr
 - **adjudication** — `confirmed` (kept as-is), `adjusted` (kept, details changed after verification), or `rejected` (dropped after adjudication). `adjudicationNote` is required for `adjusted` and `rejected` — it is the audit's paper trail for disagreements.
 - **Text fields are plain text.** Backticks mark inline code; the template escapes everything — no HTML/Markdown in the data.
 - **falseNegatives** — only the FNs the final report documents, with their final disposition.
-- **notEvaluated** — every check skipped because of the mode (`reason: "static mode"`), missing tooling, or a quick-scan scope cut (`reason: "out of scope (quick scan)"`); feeds the "Not evaluated" table.
+- **notEvaluated** — every check skipped because of the mode (`reason: "static mode"`), missing tooling, a quick-scan scope cut (`reason: "out of scope (quick scan)"`), a delta scope cut (`reason: "delta scope"`), or an agent that failed after its retry (`reason: "agent failed"`); feeds the "Not evaluated" table. The reasons are distinct on purpose — they say different things about the audit's honesty.
+- **meta.lifecycle** — `fresh` (default when omitted), `resume`, `re-audit`, or `delta`. `meta.auditedRevision` / `previousReport` / `deltaBase` are copied verbatim from `revision.json` / `plan.json`.
+- **reaudit** — re-audit only, omitted otherwise. `fixStatuses` transcribes `fix-status.json` (the synthesis-merged version, with `currentId` links); `summary` counts the statuses (they must sum to the previous kept-findings count); `scoreTrend` carries **both reports' dimension values verbatim** — previous from the previous report-data.json, current from this audit's scores. The displayed difference is arithmetic on copied values, never a recomputed score.
+- **delta** — delta only, omitted otherwise. Every number is copied verbatim from `audit-report/changed-files.json` — no recomputation, no rounding.
 - **scores** — assembled by the orchestrator in phase 5: `dimensions` = union of `audit-report/scores.json` (dependency: freshness / vulnerability / license — from `scripts/score_dependencies.py`, formulas in `references/deps.md`) and `audit-report/quality-scores.json` (quality: documentation / doc-code-match / completeness / code-quality / patterns / test-coverage / ai-readiness — from `scripts/score_quality.py`, formulas in `references/quality.md`); `overall` = mean of **all** evaluated dimension scores, rounded to 1 decimal, labeled with the shared thresholds (≥ 8.5 good, ≥ 7 ok, ≥ 5 attention, < 5 poor, else `not evaluated`). Per-dimension values are copied **verbatim** — never recompute or adjust them; a mismatch means data was faked, and the HTML shows them from here. The section may be omitted when no scoring ran; then the HTML renders a "no scores" note instead.
 - **dependencies** — the enriched per-dependency rows from `scores.json` (`name`, `ecosystem`, `type`, `direct`, `used`, `resolution`, `latest`, `freshness.status/points`, `vulnerabilities`, `license`, `concern`). Copy them verbatim — the Scores section's dependency table renders from here. Schemas, lookup rules, and formulas: `references/deps.md`.
 - **auditLog** — one entry per phase as it actually ran (`agent` + `model` used); feeds the timeline.
@@ -128,9 +162,11 @@ Only `meta` and `findings` are required; every other section may be an empty arr
 
 - **Summary** — stat tiles, the headline, fix-these-first list, severity donut, and the overall-score badge when scores exist.
 - **Scores** — one card per dimension (dependency + quality) with its detail line, the overall score, and the searchable dependency table (used vs latest, freshness, advisories, license, concern flags). Skips itself with a note when `scores` is absent.
+- **Fix verification** (re-audit) — per-status count tiles, the previous-findings table (previous ID, status, evidence, current link), and the score-trend table with up/down arrows.
+- **Delta scope** (delta) — base → head, commits, files by status, impact modules, seams — the scope card every delta finding must be read against.
 - **Insights** — findings by category, verification-agreement breakdown across the two reviewers.
 - **Findings explorer** — search, filter (severity, category, adjudication), sort, expandable cards with impact, evidence, recommendation, the per-reviewer verdict trail, and the adjudication note.
-- **False negatives**, **Not evaluated**, **Models & mode** (which also shows the audit's goals and depth when `meta.goals` / `meta.depth` are present), and the **audit timeline**.
+- **False negatives**, **Not evaluated**, **Models & mode** (which also shows the audit's lifecycle, goals, and depth when present), and the **audit timeline**.
 
 Everything is inlined in one file: it opens offline, from `file://`, with no network access and no external assets.
 

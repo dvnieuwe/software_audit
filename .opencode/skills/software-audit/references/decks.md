@@ -18,20 +18,21 @@ Decision-oriented: what happened, how bad it is, what to do. Minimal jargon, no 
 
 1. Title — target, date, mode, **overall score**
 2. Executive summary — headline, risk, findings count, critical/high, overall score
-3. Weakest areas — the 5 lowest evaluated dimensions
-4. Highest-risk findings — critical + high, title + plain-language impact
-5. Other findings — medium and below, compact
-6. Where the issues are — severity + category distribution
-7. How much you can trust this audit — dual independent review, agreement, rejected, false negatives
-8. Fix these first — `summary.topFixes`
-9. What this audit could not check — not-evaluated table
-10. Recommended next steps — fix criticals, address weakest scores, re-run
+3. Lifecycle slide *(re-audit)* — what the last round fixed and what came back: fixed / still open / regressed counts + the score trend; *(delta)* — what changed since the base and what the delta covered
+4. Weakest areas — the 5 lowest evaluated dimensions
+5. Highest-risk findings — critical + high, title + plain-language impact
+6. Other findings — medium and below, compact
+7. Where the issues are — severity + category distribution
+8. How much you can trust this audit — dual independent review, agreement, rejected, false negatives
+9. Fix these first — `summary.topFixes`
+10. What this audit could not check — not-evaluated table
+11. Recommended next steps — fix criticals, address weakest scores, re-run
 
 ## Technical deck — `presentation-technical.md`
 
 Depth for engineering leadership: how the audit ran, all the numbers, evidence per finding.
 
-1. Title · 2. Scope & method (mode, model lineup, baseline stats) · 3. Full scorecard (13 dimensions) · 4. Dependencies & advisories · 5. License posture & concerns · 6+. Findings by severity — critical/high with evidence + fix, medium/low/info compact · 10. Rejected findings + why · 11. Verification — per-reviewer verdict counts, agreement · 12. False negatives + dispositions · 13. Not evaluated · 14. Audit timeline · 15. Appendix (file index)
+1. Title · 2. Scope & method (lifecycle, mode, model lineup, audited revision, baseline stats; in a delta: base → head, files by status, impact modules, seams) · 3. Full scorecard (all 16 dimensions) · 4. Dependencies & advisories · 5. License posture & concerns · 6. Fix verification *(re-audit)* — per-finding status table + score trend · 6+. Findings by severity — critical/high with evidence + fix, medium/low/info compact · 11. Rejected findings + why · 12. Verification — per-reviewer verdict counts, agreement · 13. False negatives + dispositions · 14. Not evaluated (incl. delta scope / agent failed reasons) · 15. Audit timeline · 16. Appendix (file index)
 
 ## Rules
 

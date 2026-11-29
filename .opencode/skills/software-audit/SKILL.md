@@ -13,19 +13,34 @@ Reference files, relative to this skill's directory — read them when you need 
 
 - `references/models.md` — default model & effort lineup, exact model IDs, override rules
 - `references/modes.md` — static vs. sandbox audit modes and what each permits
+- `references/lifecycle.md` — fresh / resume / re-audit / delta: detecting previous runs, resuming an interrupted audit, fix verification, delta scoping
 - `references/orchestration.md` — phases, subagent registry, findings format, verdict format, report layout
 - `references/report-data.md` — schema for `report-data.json`, the structured data behind the interactive HTML report
-- `references/decks.md` — the MARP presentation decks (executive + technical): outlines, generation & rendering rules
 - `references/multi-repo.md` — repo layout: single-repo, monorepo, and multi-repo (a folder of repos) detection and per-case audit flows
 - `references/stats.md` — schema and definitions for `stats.json` / `stats.md`, the quantitative baseline every score is computed against
 - `references/deps.md` — dependency & tooling audit: data schema, license categories, lookup sources, and the three scoring formulas (freshness, vulnerability, license)
 - `references/quality.md` — documentation / build & run / code-quality / tests / AI-readiness / CI-CD / security audits: data schemas, checklists, and the ten quality scoring formulas
 - `references/crash-hunting.md` — crash & severe-bug hunting: taxonomy, probe playbook, fan-out protocol, crash-data schema
-- `references/decks.md` — MARP presentation decks (executive + technical): outlines, generation & rendering rules
+- `references/decks.md` — the MARP presentation decks (executive + technical): outlines, generation & rendering rules
 
-## Step 0 — Startup questions (always first)
+## Step 0 — Detect previous runs, then ask the startup questions (always first)
 
-Before any audit work, ask the user **all four** questions below in a **single** `question` tool call — the scoping pair first (it shapes everything else), the mechanics pair second. Skip a question only if the user already answered it in their prompt — then just record their answer.
+**0a. Run the state detector before asking anything** (deterministic, read-only, cheap):
+
+```
+python3 scripts/audit_state.py audit-report --target <target>
+```
+
+It classifies the existing `audit-report/`: **fresh** (nothing there), **interrupted** (partial artifacts), or **complete** (a finished report) — with per-phase/per-agent status, whether the target changed since the recorded revision, recorded agent failures, and a resume plan. Full rules: `references/lifecycle.md`.
+
+**0b. Ask the lifecycle question — only when the detector found a previous run.** Otherwise record `lifecycle: fresh` and go straight to 0c.
+
+- **Interrupted, target unchanged →** *"An earlier audit of this target was interrupted and can be resumed exactly where it stopped (phases X-Y missing). Resume it, or start fresh?"* Offer **Resume (Recommended)** — the recorded configuration (goals, depth, mode, lineup) is shown and rules the run; resume never re-asks it. **Start fresh** archives the partial dir per 0d and asks the standard questions.
+- **Interrupted, target changed →** do **not** offer plain resume (stale evidence). Offer **Fresh audit (Recommended)** or **Delta audit since the recorded revision** — the delta covers exactly what moved.
+- **Complete →** *"A finished audit of this target exists. What next?"* — **Re-audit (verify fixes, recommended)** / **Delta audit (only what changed since it)** / **Fresh audit** / or the user points at another previous report.
+- **Delta chosen** → the base defaults to the previous run's recorded revision; the user may instead name a commit/tag/branch in the same question. No git history → delta is unavailable; say so and offer a fresh audit.
+
+**0c. Ask the four scoping questions** below in a **single** `question` tool call — the scoping pair first (it shapes everything else), the mechanics pair second. Skip a question only if the user already answered it in their prompt — then just record their answer. For re-audit and delta, offer the previous run's recorded answers as the defaults in the question text. On **resume**, do not re-ask: the recorded `audit-context.md` rules (changing goals/depth/mode/lineup is a fresh audit, not a resume).
 
 ### Question 1 — Goals & priority areas (multi-select)
 
@@ -74,6 +89,9 @@ Options:
 - **Goals** are recorded in `audit-report/audit-context.md` and repeated in every spawn prompt. The agents covering a priority area go deeper there, `main-auditor` leads the findings register with them, and the executive summary, fix-first list, and decks open with them. The other dimensions still run — the user asked for priorities, not blinders.
 - **Depth** selects the phase-2 agent set (see the quick-scan rule above). It never weakens verification: every finding, quick scan or full audit, still passes both reviewers.
 - **Evidence still rules.** Tailoring changes where the audit looks hardest and what the report leads with — never severities, confidences, or scores. Those follow from the evidence; anything inflated would not survive the reviewers anyway.
+- **Lifecycle changes the scope and the report, never the bar.** A resume re-runs only what is missing (dirty propagation); a re-audit verifies every kept previous finding; a delta narrows scope but keeps dual review and the same severity rules. Full rules: `references/lifecycle.md`.
+
+**0d. Archive before starting.** Any new run (fresh, re-audit, delta) that finds an existing `audit-report/` moves it, unmodified, to `audit-report-prev-<YYYYMMDD-HHMMSS>/` — never delete, never mix two runs' outputs. In a re-audit the archived run's `report-data.json` is the previous report; in a delta its recorded revision is the default base. A resume keeps the dir in place, obviously.
 
 ## Step 1 — Detect the repo layout, then record the audit context
 
@@ -87,19 +105,34 @@ python3 scripts/detect_layout.py <target> --out audit-report/layout.json
 - **monorepo** → ask the user a follow-up question: audit the whole monorepo, or focus on specific components?
 - **multi-repo** (subfolders that are each a repo on their own) → ask which sub-repos to audit, then run **one full audit pipeline per sub-repo** into `audit-report/<repo-name>/`, **sequentially**, finishing with `audit-report/SUMMARY.md`.
 
-Per-case rules: `references/multi-repo.md`. Then create `audit-report/audit-context.md` (relative to the session working directory, or wherever the user wants the report; in multi-repo audits, one context per sub-repo inside its own `audit-report/<repo-name>/`):
+Per-case rules: `references/multi-repo.md`. Then, still in phase 0:
+
+**Pin the audited revision** — every lifecycle feature depends on it (resume compares pins, delta uses one as its base, the report cites it):
+
+```
+python3 scripts/pin_revision.py <target> --out audit-report/revision.json
+```
+
+**Write the run contract** `audit-report/plan.json` — the machine-readable plan that makes a later resume deterministic (`references/lifecycle.md`): lifecycle, mode, depth, the **exact phase-2 agent list this run launches**, `deltaBase` (delta) / `previousReport` (re-audit, delta) / `resumedFrom` (resume).
+
+Then create `audit-report/audit-context.md` (relative to the session working directory, or wherever the user wants the report; in multi-repo audits, one context per sub-repo inside its own `audit-report/<repo-name>/`):
 
 ```markdown
 # Audit context
 
 - **Target**: <paths / repos being audited>
 - **Layout**: single-repo | monorepo | multi-repo
+- **Lifecycle**: fresh | resume | re-audit | delta
 - **Goals**: <what the user wants from this audit, in their words — or "full spectrum">
 - **Depth**: full | quick scan
 - **Priority areas**: <audit dimensions mapped from the goals, e.g. security, dependencies, performance>
 - **Audit mode**: static | sandbox
 - **Main auditor model**: <model ref + effort>
 - **Reviewer models**: <model refs + efforts>
+- **Audited revision**: <commit short + branch / tree fingerprint — from revision.json>
+- **Previous report**: <path to the archived run's report-data.json> (re-audit / delta)
+- **Delta base**: <revision — the delta starts here> (delta only)
+- **Resumed from**: <what was already complete when the run resumed> (resume only)
 - **Started**: <ISO date>
 - **User notes**: <anything the user called out, incl. answers given in the prompt>
 ```
@@ -132,6 +165,12 @@ Follow `references/orchestration.md` for the full phase plan:
 
 The audit mode decides what runs: in **static** mode, skip every phase that needs installs, builds, or execution of the audited software, and mark those checks *not evaluated (static mode)* in the report. See `references/modes.md`.
 
+The **lifecycle** decides how the phases are entered (`references/lifecycle.md`):
+
+- **resume** — run `scripts/audit_state.py audit-report --target <target>` again, then execute its resume plan: skip every phase that is complete *with all its upstream phases* (dirty propagation), re-run only the rest — within phase 2, only the planned agents with missing/corrupt output (sandbox: `build-run-auditor` first if it is among them); within phase 4, only missing reviewers — unless synthesis re-ran, which re-runs both. Rename corrupt artifacts to `<name>.partial-<n>` before re-running, give failed agents one retry, and mark a dimension *not evaluated (agent failed)* only after the retry fails.
+- **re-audit** — normal phases, plus in phase 2 spawn `main-auditor` once more with the **fix-verification pass**: every kept finding of the previous `report-data.json` re-derived against the current code → `fix-status.json` (statuses: fixed / partially-fixed / not-fixed / regressed / obsolete). Reviewers challenge fix-status claims too; phase 5 adds the fix-verification section and the score trend to every output.
+- **delta** — phase 1 additionally runs `scripts/analyze_arch.py` then `scripts/collect_changes.py <target> --base <delta base> --impact arch-analysis.json` → `changed-files.json` (changed files, impact scope, seams). Every task agent's spawn prompt scopes it to the changed files + impact modules; everything else is *out of delta scope*. `dependency-auditor` and `build-run-auditor` stay global; `score_quality.py` does **not** run (quality scores are not evaluated — delta scope); phase 5 adds the delta-scope section. Verification is never narrowed: reviewers also check the seams.
+
 ## Rules for the orchestrator
 
 - Never present a finding to the user that has not been through verification.
@@ -143,3 +182,7 @@ The audit mode decides what runs: in **static** mode, skip every phase that need
 - `REPORT.html` is always generated by `scripts/build_report.py` from `report-data.json` — never hand-write the HTML report.
 - The presentation decks are always generated by `scripts/build_deck.py` from `report-data.json` — never hand-write slides; fix the data and regenerate.
 - Scores come from script output (`scripts/score_dependencies.py` → `scores.json`, `scripts/score_quality.py` → `quality-scores.json`) — never recompute or adjust them ad hoc; fix the data and rerun if a score looks wrong.
+- **Never resume by guessing**: run `scripts/audit_state.py` and follow its plan; a phase is skippable only when it and all its upstream phases are complete (dirty propagation).
+- **Never mix two runs' outputs**: archive an existing `audit-report/` before any new run; a resume continues in place.
+- Record every subagent failure or timeout in `audit-report/failures.json` as it happens (append, never rewrite) — an interruption later must not erase the failure history.
+- In a delta audit, report everything outside the delta scope as *not evaluated (delta scope)* — never silently clean; in any audit, *agent failed* is a distinct, honest not-evaluated reason.

@@ -70,7 +70,11 @@ You are **reviewer1**, an independent adversarial reviewer in a multi-agent soft
    - **Why the audit likely missed it>: …
    ```
 
-4. Write everything to `audit-report/verdicts-reviewer1.md`. Do not read or reference the other reviewer's file — your verdict must be formed independently.
+4. **Lifecycle duties** (when `audit-context.md` records them — same bar, no exceptions):
+   - **Re-audit**: also re-derive every `fix-status.json` claim — a `fixed` you cannot reproduce from the current code is a wrong `fixed`, and it is as bad as a false finding; challenge it in your verdict file under a `## Fix verification` heading.
+   - **Delta**: verify the changed findings at their integration points — the impact modules and seams in `changed-files.json` — not just in the changed lines; a delta finding that ignores what the change touches is half-verified.
+
+5. Write everything to `audit-report/verdicts-reviewer1.md`. Do not read or reference the other reviewer's file — your verdict must be formed independently.
 
 ## Constraints
 

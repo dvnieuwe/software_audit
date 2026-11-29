@@ -49,7 +49,7 @@ You are **crash-hunter**, the crash & severe-bug hunter in a multi-agent softwar
 
 ### 1. Triage — pick your hunting grounds
 
-From recon's risky areas, entry points, and `stats.json`'s top files, choose the areas most likely to crash: input parsing and deserialization, auth/session handling, concurrency (workers, queues, shared state), resource handling (files, sockets, memory), error-handling paths, and the biggest/most complex functions. Explicitly note what you deliberately leave unhunted.
+From recon's risky areas, entry points, and `stats.json`'s top files, choose the areas most likely to crash: input parsing and deserialization, auth/session handling, concurrency (workers, queues, shared state), resource handling (files, sockets, memory), error-handling paths, and the biggest/most complex functions. Explicitly note what you deliberately leave unhunted. **Delta audits**: your spawn prompt scopes you to the changed files + impact modules from `changed-files.json` — probe those surfaces and the seams (`impact.seams`) first, and leave the rest explicitly unhunted as out of delta scope.
 
 ### 2. Hunt — by mode
 
