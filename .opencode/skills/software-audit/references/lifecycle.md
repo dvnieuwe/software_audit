@@ -43,7 +43,7 @@ The disk is the ledger: every phase writes files, so what exists *is* what finis
 
 - Phase 1 has per-artifact granularity: `recon.md` (← `explore`) and `stats.json` (← `stats-collector`) re-run independently.
 - Phase 2 has per-agent granularity: only agents with missing or corrupt output re-run. **Sandbox sequencing still applies**: if `build-run-auditor` is among the missing, it runs first and alone, then the rest in parallel. `test-coverage-auditor` reuses the existing `build-data.json` when the build pass is already done.
-- Phase 4 has per-reviewer granularity: only a missing reviewer's verdict file re-runs — *unless* synthesis re-ran, in which case both reviewers re-run.
+- Phase 4 has per-reviewer granularity: only a missing reviewer's verdict file re-runs — *unless* synthesis re-ran, in which case both reviewers re-run. After any phase-4 re-run, `scripts/check_verdicts.py` re-verifies coverage before phase 5 (it re-derives from the register and both verdict files, so it costs nothing to re-run).
 - Phase 5 is cheap and deterministic: re-run it whenever anything upstream re-ran (REPORT.md, report-data.json, REPORT.html, decks are all derived).
 
 **Interrupted mid-write:** a truncated or unparseable data file is `corrupt` in `audit_state.py` output. Rename it to `<name>.partial-<n>` (preserve the audit trail — never delete evidence), then re-run the agent. Corrupt verdict/evidence markdown (zero bytes) is treated the same way.

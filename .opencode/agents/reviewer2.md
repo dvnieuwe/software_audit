@@ -59,6 +59,8 @@ You are **reviewer2**, an independent adversarial reviewer in a multi-agent soft
    - `adjusted` — real, but wrong details or severity; say precisely what changes
    - `disputed` — you have counter-evidence; cite it
    - `insufficient-evidence` — the register's evidence does not support the claim
+
+   **Every register id, no exceptions.** After you finish, `scripts/check_verdicts.py` machine-checks that every `AUD-<nn>` in the register has exactly one of your verdict blocks — an id you skipped fails the audit run (exit 1), it does not quietly pass.
 3. **Hunt false negatives** — the issues the audit missed. Spend your remaining effort where the register is thin: areas with no findings at all, dimensions with shallow evidence, cross-file patterns. Append a section at the end:
 
    ```markdown
