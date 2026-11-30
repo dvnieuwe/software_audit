@@ -444,18 +444,36 @@ def check_audit_state(skill: Path, work: Path, fixture_repo: Path) -> None:
     if st.get("resumePlan") is not None:
         fail("fresh dir must not produce a resume plan")
 
-    # complete: REPORT.md + valid report-data.json (the crafted sample)
+    # complete: REPORT.md + valid report-data.json + the consistency gate passed
     complete = work / "state-complete"
     complete.mkdir()
     shutil.copy(DATA / "sample-report" / "report-data.json", complete / "report-data.json")
     (complete / "REPORT.md").write_text("# Report\n\nsample\n", encoding="utf-8")
+    (complete / "report-consistency.json").write_text(
+        '{"schema": "software-audit/report-consistency@1", "ok": true}', encoding="utf-8")
     st = state_json(complete)
     if st.get("lifecycle") != "complete":
-        fail(f"valid report-data.json + REPORT.md must classify as complete, got {st.get('lifecycle')}")
+        fail(f"report-data.json + REPORT.md + report-consistency.json must classify as "
+             f"complete, got {st.get('lifecycle')}")
     if not any("re-audit" in n for n in st.get("notes", [])):
         fail(f"a complete run must be told the re-audit/delta/fresh options, got {st.get('notes')}")
     if st.get("resumePlan") is not None:
         fail("a complete run must not get a resume plan")
+
+    # report written but the check_report gate never ran → interrupted, phase 5 re-runs
+    ungated = work / "state-ungated"
+    ungated.mkdir()
+    shutil.copy(DATA / "sample-report" / "report-data.json", ungated / "report-data.json")
+    (ungated / "REPORT.md").write_text("# Report\n\nsample\n", encoding="utf-8")
+    st = state_json(ungated)
+    if st.get("lifecycle") != "interrupted":
+        fail("a report whose consistency gate never ran is NOT a complete run — the "
+             "audit is not finished until check_report.py has passed")
+    if st["phases"]["5"]["status"] != "partial" or \
+            st["phases"]["5"]["artifacts"].get("report-consistency.json") != "missing":
+        fail(f"phase 5 must show the missing gate artifact, got {st['phases']['5']}")
+    if "5" not in ((st.get("resumePlan") or {}).get("rerunPhases") or []):
+        fail(f"the resume plan must re-run phase 5 (the gate), got {st.get('resumePlan')}")
 
     # interrupted: phases 0-1 complete, two of three planned agents missing,
     # one agent corrupt, target moved since the recorded revision
@@ -749,6 +767,294 @@ def check_osv_advisories(skill: Path, work: Path, _fixture_repo: Path) -> None:
     if d["vulnCheck"] != "unavailable" or not d["notes"]:
         fail(f"the unavailable path must record vulnCheck unavailable + the fallback note, "
              f"got {d['vulnCheck']} / {d['notes']}")
+
+
+def check_report_consistency(skill: Path, work: Path, _fixture_repo: Path) -> None:
+    """check_report.py: the phase-5 transcription gate, failure by failure."""
+    script = skill / "scripts" / "check_report.py"
+
+    def build_dir(name: str, severities=("critical", "high")) -> Path:
+        d = work / name
+        d.mkdir(parents=True)
+        (d / "findings-draft.md").write_text(
+            "# Findings register\n\n"
+            f"## AUD-01 — first\n- **Severity**: {severities[0]}\n- **Category**: secrets\n\n"
+            f"## AUD-02 — second\n- **Severity**: {severities[1]}\n- **Category**: security\n",
+            encoding="utf-8")
+        for rev in ("reviewer1", "reviewer2"):
+            (d / f"verdicts-{rev}.md").write_text(
+                "### AUD-01 — confirmed\n- **Verdict**: confirmed\n\n"
+                "### AUD-02 — adjusted\n- **Verdict**: adjusted\n", encoding="utf-8")
+        return d
+
+    def report_for(d: Path, mutate=None, meta=None) -> dict:
+        doc = {
+            "meta": {"target": "fixture", "started": "2026-11-29T09:00:00+00:00",
+                     "lifecycle": "fresh"},
+            "summary": {"overallRisk": "critical", "headline": "h", "topFixes": ["a"]},
+            "findings": [
+                {"id": "AUD-01", "title": "t", "severity": "critical", "category": "secrets",
+                 "confidence": "high", "evidence": "core/config.py:6", "impact": "i",
+                 "recommendation": "r",
+                 "verdicts": [{"reviewer": "reviewer1", "verdict": "confirmed"},
+                              {"reviewer": "reviewer2", "verdict": "confirmed"}],
+                 "adjudication": "confirmed"},
+                {"id": "AUD-02", "title": "t2", "severity": "high", "category": "security",
+                 "confidence": "high", "evidence": "storage/db.py:52", "impact": "i",
+                 "recommendation": "r",
+                 "verdicts": [{"reviewer": "reviewer1", "verdict": "adjusted"},
+                              {"reviewer": "reviewer2", "verdict": "adjusted"}],
+                 "adjudication": "adjusted", "adjudicationNote": "severity rechecked"},
+            ],
+            "scores": {"dimensions": {"security": {"score": 3.0},
+                                       "test-coverage": {"score": 5.5}},
+                       "overall": {"score": 4.2, "label": "poor"}},
+            "notEvaluated": [{"check": "runtime behavior", "reason": "static mode"}],
+        }
+        doc["meta"].update(meta or {})
+        if mutate:
+            mutate(doc)
+        (d / "report-data.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
+        return doc
+
+    def run_cr(d: Path):
+        return run_code([sys.executable, str(script), str(d)])
+
+    def expect_problem(name: str, mutate, kind: str, meta=None, after=None) -> None:
+        d = build_dir(f"rc-{name}")
+        report_for(d, mutate, meta)
+        if after:
+            after(d)
+        code, out = run_cr(d)
+        doc = load_json(d / "report-consistency.json")
+        if code != 1 or doc["ok"]:
+            fail(f"{name}: must exit 1 with ok=false, got ({code}) {out[:300]}")
+        if not any(p["kind"] == kind for p in doc["problems"]):
+            fail(f"{name}: expected problem {kind!r}, got "
+                 f"{[p['kind'] for p in doc['problems']]}")
+        if not (d / "report-consistency.json").is_file():
+            fail(f"{name}: the coverage file is part of the audit trail")
+
+    # clean → exit 0, derived risk matches
+    good = build_dir("rc-good")
+    report_for(good)
+    code, out = run_cr(good)
+    if code != 0:
+        fail(f"a consistent report must exit 0, got ({code}) {out[:300]}")
+    cov = load_json(good / "report-consistency.json")
+    if cov["schema"] != "software-audit/report-consistency@1" or not cov["ok"]:
+        fail(f"clean run must produce ok=true with the right schema, got {cov.get('schema')}/{cov['ok']}")
+    if cov["counts"]["derivedRisk"] != "critical" or cov["counts"]["kept"] != 2:
+        fail(f"derived risk must follow the kept findings, got {cov['counts']}")
+
+    # info-only kept findings → risk clean (info never raises the level)
+    info = build_dir("rc-info", severities=("info", "info"))
+    report_for(info, meta=None, mutate=None)
+    doc = json.loads((info / "report-data.json").read_text(encoding="utf-8"))
+    for f in doc["findings"]:
+        f["severity"] = "info"
+    doc["summary"]["overallRisk"] = "clean"
+    doc["scores"] = {"dimensions": {}, "overall": {"score": None, "label": "not evaluated"}}
+    doc["scores"] = {}  # no scores at all is fine
+    (info / "report-data.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    code, out = run_cr(info)
+    if code != 0:
+        fail(f"info-only kept findings derive risk=clean and must pass, got ({code}) {out[:300]}")
+
+    # the failures, each named and blocking
+    expect_problem("missing", lambda d: d["findings"].__delitem__(1), "missing-finding")
+    expect_problem("orphan", lambda d: d["findings"].append(
+        {"id": "AUD-99", "title": "ghost", "severity": "low", "category": "other",
+         "confidence": "low", "evidence": "e", "impact": "i", "recommendation": "r",
+         "verdicts": [], "adjudication": "confirmed"}), "orphan-finding")
+    expect_problem("severity", lambda d: d["findings"][0].update(severity="high"),
+                   "severity-mismatch")
+    expect_problem("verdict", lambda d: d["findings"][0]["verdicts"][1].update(verdict="disputed"),
+                   "verdict-mismatch")
+    expect_problem("no-verdict", lambda d: d["findings"][1]["verdicts"].pop(), "missing-verdict")
+    expect_problem("no-note", lambda d: d["findings"][1].pop("adjudicationNote"),
+                   "adjudication-note")
+    expect_problem("risk", lambda d: d["summary"].update(overallRisk="low"), "risk-mismatch")
+    expect_problem("scores", lambda d: d["scores"]["overall"].update(score=9.9, label="good"),
+                   "scores-mismatch")
+
+    # re-audit: fix table must account for every kept previous finding
+    prev = work / "prev-report-data.json"
+    prev.write_text(json.dumps({
+        "meta": {"target": "fixture"},
+        "findings": [
+            {"id": "AUD-01", "severity": "critical", "adjudication": "confirmed"},
+            {"id": "AUD-02", "severity": "high", "adjudication": "confirmed"},
+            {"id": "AUD-03", "severity": "low", "adjudication": "rejected"}],
+        "scores": {"dimensions": {"security": {"score": 3.0}}},
+    }), encoding="utf-8")
+
+    def add_reaudit(doc):
+        doc["reaudit"] = {
+            "previous": {"report": "prev-report-data.json",
+                         "completed": "2026-11-20T08:00:00+00:00",
+                         "overallRisk": "critical", "resumed": False},
+            "summary": {"fixed": 1, "partiallyFixed": 0, "notFixed": 0,
+                        "regressed": 0, "obsolete": 0},
+            "fixStatuses": [
+                {"previousId": "AUD-01", "title": "x", "severity": "critical",
+                 "status": "fixed", "evidence": "core/config.py:6 — removed",
+                 "currentId": None}],
+            "scoreTrend": [{"dimension": "security", "previous": 5.0, "current": 3.0}],
+        }
+    expect_problem("reaudit", add_reaudit, "reaudit-summary", meta={"lifecycle": "re-audit"})
+
+    # delta: numbers copied verbatim from changed-files.json
+    def add_delta(doc):
+        doc["delta"] = {"base": "abc1234", "baseCommit": "abc1234", "commits": 12,
+                        "filesChanged": 19, "byStatus": {"added": 3}, "topDirs": [],
+                        "impactModules": [], "seams": [], "scopeNote": "n"}
+
+    def write_changed(d: Path):
+        (d / "changed-files.json").write_text(json.dumps(
+            {"base": {"commit": "abc1234"}, "commits": 12,
+             "files": list(range(18)), "byStatus": {"added": 3}}), encoding="utf-8")
+    expect_problem("delta", add_delta, "delta-scope", meta={"lifecycle": "delta"},
+                   after=write_changed)
+
+    # no register → loud failure, nothing written
+    noreg = work / "rc-noreg"
+    noreg.mkdir(parents=True)
+    code, out = run_code([sys.executable, str(script), str(noreg)])
+    if code == 0:
+        fail("a missing register must fail loudly — check_report verifies against it")
+
+
+def check_secrets_sweep(skill: Path, work: Path, fixture_repo: Path) -> None:
+    """check_secrets.py: candidates (tree + history), allowlist, redaction."""
+    out = work / "secrets-data.json"
+    run_skill_script(skill, "check_secrets.py", str(fixture_repo), "--out", str(out))
+    d = load_json(out)
+    if d["schema"] != "software-audit/secrets-data@1":
+        fail(f"secrets-data schema tag wrong: {d['schema']}")
+    if not d["history"]["historyChecked"] or d["history"]["commits"] != 3:
+        fail(f"the fixture's 3-commit history must be swept, got {d['history']}")
+    cands = {(c["rule"], c["path"], c["line"], c["inHistory"]) for c in d["candidates"]}
+    # planted credentials: working tree …
+    if ("generic-credential", "core/config.py", 6, False) not in cands:
+        fail(f"SECRET_KEY at core/config.py:6 must be a working-tree candidate, got {sorted(cands)}")
+    if ("generic-credential", "core/config.py", 7, False) not in cands:
+        fail("ADMIN_TOKEN at core/config.py:7 must be a working-tree candidate")
+    # … and the same lines, as *added* by the initial commit
+    if ("generic-credential", "core/config.py", 6, True) not in cands:
+        fail("the initial commit added the same credentials — they must also be history hits")
+    if not all(c["commit"] for c in d["candidates"] if c["inHistory"]):
+        fail("history hits must carry their commit")
+    # redaction discipline: prefix ≤ 4 chars + ellipsis, full values never in the output
+    if any(len(c["redactedPrefix"]) > 5 for c in d["candidates"] + d["allowlisted"]):
+        fail("redacted prefixes are the first 4 chars max — a longer prefix leaks the value")
+    raw = out.read_text(encoding="utf-8")
+    for full in ("0f8b7c4d2a9e6f1b3c5d7e9f1a3b5c7d", "adm-token-4f7b2c",
+                 "wJalrXUtnFEMI", "AKIAIOSFODNN7EXAMPLE"):
+        if full in raw:
+            fail(f"the full value {full!r} leaked into the audit trail — redaction is the point")
+    # allowlisted: the documented AWS example pair, in history only (removed in commit 3)
+    al = {(a["rule"], a["path"], a["line"], a["inHistory"], a["reason"])
+          for a in d["allowlisted"]}
+    if ("aws-access-key", "config/staging.cfg", 3, True, "documented example key") not in al:
+        fail(f"the staged AWS example key must be allowlisted with its reason, got {sorted(al)}")
+    if ("aws-secret-key", "config/staging.cfg", 4, True, "documented example key") not in al:
+        fail("the staged AWS example secret must be allowlisted with its reason")
+    if any(a["path"] == "config/staging.cfg" and not a["inHistory"] for a in d["allowlisted"]):
+        fail("staging.cfg is history-only (removed in commit 3) — no working-tree row expected")
+    # false-positive discipline: request-derived tokens are not literals
+    if any(c["path"] == "web/api.py" for c in d["candidates"]):
+        fail("token = request.headers.get(...) is a reference, not a hardcoded credential")
+    # --no-history: no history rows at all, and the skip is on the record
+    out2 = work / "secrets-nohistory.json"
+    run_skill_script(skill, "check_secrets.py", str(fixture_repo), "--out", str(out2),
+                     "--no-history")
+    d2 = load_json(out2)
+    if any(c["inHistory"] for c in d2["candidates"] + d2["allowlisted"]):
+        fail("--no-history must leave history unswept")
+    if not any("history not swept" in n for n in d2["notes"]):
+        fail("a skipped history pass must be noted, never silently clean")
+
+
+def check_sast_sweep(skill: Path, work: Path, fixture_repo: Path) -> None:
+    """check_sast.py: the curated rule table over the fixture, exactly."""
+    out = work / "sast-data.json"
+    run_skill_script(skill, "check_sast.py", str(fixture_repo), "--out", str(out))
+    d = load_json(out)
+    if d["schema"] != "software-audit/sast-data@1":
+        fail(f"sast-data schema tag wrong: {d['schema']}")
+    got = {(c["rule"], c["location"]) for c in d["candidates"]}
+    expected = {
+        ("PY-001", "core/loader.py:8"), ("PY-001", "core/loader.py:13"),
+        ("PY-005", "core/auth.py:11"), ("GF-003", "core/auth.py:20"),
+        ("PY-007", "storage/db.py:52"), ("PY-007", "web/admin.py:89"),
+        ("PY-007", "web/admin.py:94"), ("PY-007", "web/api.py:61"),
+        ("PY-007", "core/audit.py:8"),
+        ("PY-006", "web/api.py:80"),
+        ("PY-009", "core/config.py:8"), ("PY-009", "web/app.py:25"),
+        ("GF-002", "web/app.py:25"), ("GF-004", "scripts/deploy.sh:8"),
+    }
+    if got != expected:
+        fail(f"sast sweep drifted — extra: {sorted(got - expected)}, "
+             f"missing: {sorted(expected - got)}")
+    if d["ruleCounts"]["PY-007"] != 5 or d["candidateCount"] != len(expected):
+        fail(f"rule counts wrong: {d['ruleCounts']} / {d['candidateCount']}")
+    if not all(re.match(r"CWE-\d+$", c["cwe"]) and c["snippet"] and c["why"]
+               for c in d["candidates"]):
+        fail("every candidate needs a CWE id, a snippet, and a why")
+    # constant SQL must not be flagged (no interpolation on the line)
+    if any(c["path"] == "web/admin.py" and c["line"] == 29 for c in d["candidates"]):
+        fail("a constant SQL string is not an injection candidate — the rule table "
+             "must stay high-signal")
+
+
+def check_registry_lookup(skill: Path, work: Path, _fixture_repo: Path) -> None:
+    """check_registry.py: replay — agreements, range resolution, unavailable path."""
+    out = work / "registry-data.json"
+    run_skill_script(skill, "check_registry.py", str(DATA / "registry-deps-input.json"),
+                     "--out", str(out), "--replay", str(DATA / "registry-replay.json"))
+    d = load_json(out)
+    if d["schema"] != "software-audit/registry-data@1":
+        fail(f"registry-data schema tag wrong: {d['schema']}")
+    if d["registryCheck"] != "checked" or d["mode"] != "replay":
+        fail(f"replay run must record checked/replay, got {d['registryCheck']}/{d['mode']}")
+    r = {x["name"]: x for x in d["results"]}
+    # disagreement: the agent's stale `latest` vs the registry's answer — on the record
+    if r["flask"]["agreement"]["latest"] is not False:
+        fail("agent latest 3.0.0 vs registry 3.1.0 must be flagged as a disagreement")
+    if r["flask"]["registry"]["latest"] != "3.1.0":
+        fail(f"registry answer must be recorded verbatim, got {r['flask']['registry']}")
+    if r["flask"]["agreement"]["license"] is not True:
+        fail("matching licenses must agree (BSD-3-Clause)")
+    # agent had no latest → nothing to disagree with; the registry answer is the anchor
+    if r["pyyaml"]["agreement"]["latest"] is not None or \
+            r["pyyaml"]["registry"]["latest"] != "6.0.3":
+        fail(f"a missing agent latest is not a disagreement, and the answer anchors it, "
+             f"got {r['pyyaml']}")
+    if r["left-pad"]["agreement"]["license"] is not False:
+        fail("agent license MIT vs registry WTFPL must be flagged as a disagreement")
+    # manifest-range resolution: highest satisfying version; 3.0.0 is outside <3
+    if r["range-only"]["resolvedRange"] != "2.31.0":
+        fail(f">=2.25,<3 over the canned versions must resolve to 2.31.0, "
+             f"got {r['range-only']['resolvedRange']}")
+    if "no registry fetcher" not in (r["weird-thing"]["skipped"] or ""):
+        fail(f"an unqueryable ecosystem must be skipped with a reason, got {r['weird-thing']}")
+    if not any("flask: registry disagreement" in n for n in d["notes"]):
+        fail(f"disagreements must be written to the notes, got {d['notes']}")
+    # network down → registryCheck unavailable, honest path, exit 0
+    un = work / "registry-unavailable.json"
+    code, output = run_code([sys.executable, str(skill / "scripts" / "check_registry.py"),
+                             str(DATA / "registry-deps-input.json"), "--out", str(un),
+                             "--pip-url", "https://invalid.example.invalid",
+                             "--npm-url", "https://invalid.example.invalid",
+                             "--timeout", "5"])
+    if code != 0 or not un.is_file():
+        fail(f"a network-down lookup must still write registry-data.json and exit 0, "
+             f"got ({code}) {output[:200]}")
+    du = load_json(un)
+    if du["registryCheck"] != "unavailable" or not du["notes"]:
+        fail(f"the unavailable path must record registryCheck unavailable + the fallback "
+             f"note, got {du['registryCheck']} / {du['notes']}")
 
 
 def check_lifecycle_report_build(skill: Path, work: Path) -> None:
@@ -1090,8 +1396,16 @@ TESTS: list[tuple[str, str, object]] = [
      lambda s, w, f: check_collect_changes(s, w, f)),
     ("verdict-coverage", "check_verdicts: dual-review coverage machine-checked",
      lambda s, w, f: check_verdict_coverage(s, w, f)),
+    ("report-consistency", "check_report: report ↔ register ↔ verdicts machine-checked",
+     lambda s, w, f: check_report_consistency(s, w, f)),
     ("osv-advisories", "check_advisories: OSV replay — ranges, severities, skips",
      lambda s, w, f: check_osv_advisories(s, w, f)),
+    ("registry-check", "check_registry: replay — agreements, range resolution, unavailable",
+     lambda s, w, f: check_registry_lookup(s, w, f)),
+    ("secrets-sweep", "check_secrets: tree + history candidates, allowlist, redaction",
+     lambda s, w, f: check_secrets_sweep(s, w, f)),
+    ("sast-sweep", "check_sast: the curated rule table over the fixture, exactly",
+     lambda s, w, f: check_sast_sweep(s, w, f)),
     ("report-build", "build_report HTML: injection + escaping", 
      lambda s, w, f: check_report_build(s, w)),
     ("lifecycle-reports", "build_report renders re-audit + delta sections",

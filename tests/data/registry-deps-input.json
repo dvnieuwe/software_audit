@@ -1,0 +1,58 @@
+{
+  "schema": "software-audit/deps@1",
+  "generated": "2026-11-29T12:00:00+00:00",
+  "target": "tests/fixture",
+  "mode": "static",
+  "vulnCheck": "checked",
+  "ecosystems": ["pip", "npm"],
+  "dependencies": [
+    {
+      "name": "flask",
+      "ecosystem": "pip",
+      "type": "library",
+      "direct": true,
+      "used": {"version": "2.0.1", "resolution": "lockfile"},
+      "latest": {"version": "3.0.0", "released": "2025-09-30T00:00:00+00:00"},
+      "vulnerabilities": [],
+      "license": {"spdx": "BSD-3-Clause", "category": "permissive", "source": "registry"}
+    },
+    {
+      "name": "pyyaml",
+      "ecosystem": "pip",
+      "type": "library",
+      "direct": true,
+      "used": {"version": "5.3.1", "resolution": "lockfile"},
+      "vulnerabilities": [],
+      "license": {"spdx": "MIT", "category": "permissive", "source": "registry"}
+    },
+    {
+      "name": "left-pad",
+      "ecosystem": "npm",
+      "type": "library",
+      "direct": true,
+      "used": {"version": "1.3.0", "resolution": "lockfile"},
+      "latest": {"version": "1.3.0"},
+      "vulnerabilities": [],
+      "license": {"spdx": "MIT", "category": "permissive", "source": "registry"}
+    },
+    {
+      "name": "range-only",
+      "ecosystem": "pip",
+      "type": "library",
+      "direct": false,
+      "used": {"version": null, "resolution": "manifest-range", "range": ">=2.25,<3"},
+      "vulnerabilities": [],
+      "license": {"spdx": null, "category": "unknown", "source": "assumed"}
+    },
+    {
+      "name": "weird-thing",
+      "ecosystem": "custom",
+      "type": "tool",
+      "direct": true,
+      "used": {"version": "1.0", "resolution": "lockfile"},
+      "vulnerabilities": [],
+      "license": {"spdx": null, "category": "unknown", "source": "assumed"}
+    }
+  ],
+  "notes": ["crafted input for the registry lookup replay test"]
+}

@@ -186,6 +186,59 @@ Dedicated security posture: secrets (working tree + git history), auth & session
 
 Rules: **never exfiltrate a found secret** — location + redacted prefix only. Severity: exploitable secret / auth bypass → `critical`; direct injection surface / weak password hashing → `high`; risky config → `medium`; hardening gaps → `low`. `checked: false` areas are noted, never silently clean. Dependency advisories stay in `deps-data.json` (that score), referenced here — not duplicated.
 
+### Deterministic sweeps — `check_secrets.py` & `check_sast.py`
+
+Secrets and code-level security issues are the two inputs an LLM is most likely to mistype or miss, so the agent **anchors them with scripts before its own reading** (the same principle as the OSV advisory pass — `references/deps.md`):
+
+```
+python3 <skill-dir>/scripts/check_secrets.py <target> --out <audit-dir>/secrets-data.json
+python3 <skill-dir>/scripts/check_sast.py    <target> --out <audit-dir>/sast-data.json
+```
+
+Both are stdlib-only and read-only — **they run in static mode too** (`references/modes.md`). The secret sweep scans the working tree **and git history** (`git log -p`, every line any commit ever added), redacts every hit to a 4-char prefix, and records obvious examples/placeholders (documented AWS example keys, values containing "example"/"placeholder"/…) under `allowlisted` — visible evidence they were judged, never silently dropped. The SAST sweep applies a curated high-signal rule table (deserialization, command injection, SQL string-building, weak hashing, TLS verification off, JWT `alg` none, debug on, insecure randomness, credential echoing, world-open binds …), each rule with a CWE id.
+
+**Candidates, not findings.** The agent verifies each candidate before it becomes a finding or an `issues` entry: a secret candidate is checked in context (real value vs. example/test fixture, still live), a SAST candidate for reachability from external input — and the script's severity is a hint the agent may adjust with evidence. A verified candidate cites the script's output file (`secrets-data.json` / `sast-data.json`) plus `path:line`; the reviewers re-derive by re-running the script (deterministic) and re-reading the cited lines. A candidate the agent rejects is noted in `security-data.json` notes with the reason — never silently dropped.
+
+`secrets-data.json` (schema `software-audit/secrets-data@1`, written by the script, never hand-edited):
+
+```jsonc
+{
+  "generated": "ISO", "target": "…", "filesScanned": 21, "bytesScanned": 0,
+  "history": { "historyChecked": true, "commits": 3, "truncated": false,
+                "historyReason": null },   // no .git → historyChecked false + reason
+  "candidateCount": 4, "allowlistedCount": 2,
+  "candidates": [
+    { "rule": "generic-credential", "severity": "high", "cwe": "CWE-798",
+      "why": "credential-like keyword assigned a literal value",
+      "path": "core/config.py", "line": 6, "commit": null,
+      "inHistory": false, "redactedPrefix": "0f8b…" }
+  ],
+  "allowlisted": [
+    { "rule": "aws-access-key", "path": "config/staging.cfg", "line": 3,
+      "commit": "9442dfb6a9", "inHistory": true,
+      "redactedPrefix": "AKIA…", "reason": "documented example key" }
+  ],
+  "notes": ["history swept: 3 commit(s) examined"]
+}
+```
+
+`sast-data.json` (schema `software-audit/sast-data@1`, written by the script, never hand-edited):
+
+```jsonc
+{
+  "generated": "ISO", "target": "…", "filesScanned": 21,
+  "ruleCounts": { "PY-001": 2, "PY-007": 5 },
+  "candidateCount": 14,
+  "candidates": [
+    { "rule": "PY-007", "language": "Python", "severity": "high", "cwe": "CWE-89",
+      "location": "storage/db.py:52", "path": "storage/db.py", "line": 52,
+      "snippet": "row = conn.execute(", 
+      "why": "SQL statement built by string interpolation/format/concatenation — injection; parameterize instead" }
+  ],
+  "notes": ["rule severities are hints from the table — the security-auditor owns the final severity after verifying reachability"]
+}
+```
+
 ## perf-data.json — performance-auditor
 
 Hot-path analysis (both modes) plus time-boxed measurements (sandbox only).

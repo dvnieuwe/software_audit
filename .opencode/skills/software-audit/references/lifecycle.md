@@ -159,6 +159,6 @@ The `agents` list is exactly what `audit_state.py` checks against on resume: pla
 ## Verification
 
 1. `audit_state.py` twice around a resume: identical status before, all-complete after.
-2. Delta: `changed-files.json` totals match `REPORT.md`'s scope section verbatim; base commit matches the previous run's pin.
-3. Re-audit: every kept previous finding appears exactly once in the fix table (`fixed` + `partially-fixed` + `not-fixed` + `regressed` + `obsolete` = previous kept count); trend values equal both reports' scores verbatim.
+2. Delta: `changed-files.json` totals match `REPORT.md`'s scope section verbatim; base commit matches the previous run's pin. **`scripts/check_report.py` machine-checks the delta-section numbers against `changed-files.json`** — its exit must be 0 before the report ships.
+3. Re-audit: every kept previous finding appears exactly once in the fix table (`fixed` + `partially-fixed` + `not-fixed` + `regressed` + `obsolete` = previous kept count); trend values equal both reports' scores verbatim. **`scripts/check_report.py` machine-checks both** against the previous report's `report-data.json` when it is readable.
 4. Resume: no phase skipped that is downstream of a re-run phase (dirty propagation); `revision.json` unchanged from before the interruption.

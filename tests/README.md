@@ -50,6 +50,8 @@ tests/
     ├── deps-data.json          would have written) — every scoring branch
     ├── osv-deps-input.json     crafted deps for the OSV replay test
     ├── osv-replay.json         canned OSV.dev responses (offline, deterministic)
+    ├── registry-deps-input.json  crafted deps for the registry replay test
+    ├── registry-replay.json     canned registry answers (offline, deterministic)
     ├── quality-full/           all 12 quality data files (sandbox flavor)
     ├── quality-minimal/        static flavor: missing files, a11y n/a
     ├── sample-report/          a complete phase-5 report-data.json + stats
@@ -77,10 +79,14 @@ keys — fake, but pattern-real.
 | `git-history` | 3 commits, the deleted secret findable in `git log -p`, absent from the working tree |
 | `seed-inventory` | every planted issue still exists in the fixture (guards against accidental edits) |
 | `pin-revision` | `pin_revision.py`: git pin (commit, branch, dirty list, targetPrefix), `--check` exit 0 = unchanged · 1 = changed, tree-fingerprint mode for snapshots |
-| `audit-state` | `audit_state.py`: fresh / interrupted / complete classification, per-phase status, per-agent resume plan with dirty propagation, corrupt-artifact flag, target-change warning, `failures.json` surfacing |
+| `audit-state` | `audit_state.py`: fresh / interrupted / complete classification, per-phase status, per-agent resume plan with dirty propagation, corrupt-artifact flag, target-change warning, `failures.json` surfacing; a finished report **without** `report-consistency.json` is interrupted, not complete |
 | `collect-changes` | `collect_changes.py`: added/modified/renamed statuses with `oldPath`, aggregation, commit count over the range, impact scope from the import graph, internal seams, loud failure on an unresolvable base |
 | `verdict-coverage` | `check_verdicts.py`: complete coverage passes; missing / orphan / duplicate / malformed verdict blocks each named and failing (exit 1); absent reviewer file; empty register; re-audit `## Fix verification` sections excluded (previous-report ids); missing register fails loudly |
+| `report-consistency` | `check_report.py`: report ↔ register id sets, confirmed-finding severities, verdict trail vs the reviewers' own files, adjudication notes, the rule-derived `overallRisk` (info-only → clean), recomputed scores overall, re-audit fix-table accounting vs the previous report, delta numbers vs `changed-files.json` — each failure named and blocking (exit 1) |
 | `osv-advisories` | `check_advisories.py` offline replay: in-range + fixedIn, `notInRange` exclusion (range-check, not name-match), CVSS-vector severity mapping, `last_affected` (not a fix), re-entering event chains, unknown ranges surfaced, GIT ranges skipped, ecosystem/unresolved skips, network-down → `vulnCheck: unavailable` |
+| `registry-check` | `check_registry.py` offline replay: latest/license lookups recorded, agent-vs-registry disagreements on the record (stale latest, wrong license), manifest-range resolution (`>=2.25,<3` → 2.31.0, 3.0.0 excluded), unqueryable ecosystems skipped with reasons, network-down → `registryCheck: unavailable` + exit 0 |
+| `secrets-sweep` | `check_secrets.py` on the materialized fixture: working-tree candidates (`SECRET_KEY`, `ADMIN_TOKEN`), the same values as history hits with commit attribution, the documented AWS example pair allowlisted with a reason (never silently dropped), redaction (full values never in the output), `token = request.headers…` reference not flagged, `--no-history` noted as skipped |
+| `sast-sweep` | `check_sast.py` over the fixture, exactly: yaml.load ×2, md5, JWT alg none, f-string SQL ×5 (incl. multi-line call openings), verify=False, debug ×2, 0.0.0.0 bind, password echo; constant SQL *not* flagged; every candidate carries CWE + snippet + why |
 | `report-build` | `build_report.py`: marker injection, `</` escaping of hostile titles (no script-tag breakout), data strings present |
 | `lifecycle-reports` | `build_report.py` renders the re-audit section (fix statuses, `currentId` links, score trend) and the delta section (base → head, seams, scope note) from the lifecycle fixtures |
 | `deck-build` | `build_deck.py`: MARP frontmatter, slide-count bands, rejected-findings / false-negatives / scorecard sections, numbers from `stats.json` |

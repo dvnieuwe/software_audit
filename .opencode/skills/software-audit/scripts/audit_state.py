@@ -13,7 +13,9 @@ The audit's shared state lives in files under the audit dir — so the disk
 *is* the ledger. This script derives, deterministically and read-only:
 
     - lifecycle   fresh (nothing to resume) | interrupted (partial
-                  artifacts) | complete (REPORT.md + valid report-data.json)
+                  artifacts) | complete (REPORT.md + valid report-data.json
+                  + report-consistency.json — the check_report.py gate
+                  must have passed before a run counts as finished)
     - per phase   complete | partial | missing, with the artifacts checked
     - phase 2     per-agent: done / missing / corrupt, from the planned
                   agent set in plan.json (full registry when absent)
@@ -67,7 +69,7 @@ PHASE_ARTIFACTS: dict[str, list[str]] = {
     "0": ["audit-context.md", "layout.json", "plan.json", "revision.json"],
     "3": ["findings-draft.md"],
     "4": ["verdicts-reviewer1.md", "verdicts-reviewer2.md"],
-    "5": ["REPORT.md", "report-data.json"],
+    "5": ["REPORT.md", "report-data.json", "report-consistency.json"],
 }
 
 PHASE_NAMES = {"0": "startup", "1": "recon & stats", "2": "task audits",
@@ -133,12 +135,14 @@ def main() -> None:
     # ---- lifecycle ----------------------------------------------------------
     report = load_json_if(audit / "report-data.json")
     report_md = artifact_state(audit, "REPORT.md")
+    consistency = load_json_if(audit / "report-consistency.json")
     if not audit.is_dir() or not any(audit.iterdir() if audit.is_dir() else []):
         lifecycle = "fresh"
     elif report == "corrupt":
         lifecycle = "interrupted"
     elif isinstance(report, dict) and isinstance(report.get("meta"), dict) \
-            and isinstance(report.get("findings"), list) and report_md == "present":
+            and isinstance(report.get("findings"), list) and report_md == "present" \
+            and isinstance(consistency, dict):
         lifecycle = "complete"
     else:
         lifecycle = "interrupted"

@@ -14,7 +14,7 @@
     "userNotes": "crafted re-audit sample: fix verification + score trend rendering"
   },
   "summary": {
-    "overallRisk": "medium",
+    "overallRisk": "high",
     "headline": "Most of the previous round's findings were fixed; the credential hygiene and the SQL parameterization still need work.",
     "topFixes": [
       "Purge the staging credentials from git history (rotation done, history rewrite still pending)",

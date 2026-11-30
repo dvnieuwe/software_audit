@@ -151,6 +151,17 @@ Only `meta` and `findings` are required; every other section may be an empty arr
 - **verdicts** — one entry per reviewer, transcribed from `verdicts-reviewer1.md` / `verdicts-reviewer2.md`. Keep `verdict` and `severityCheck` verbatim; shorten `notes` only where necessary to stay readable.
 - **adjudication** — `confirmed` (kept as-is), `adjusted` (kept, details changed after verification), or `rejected` (dropped after adjudication). `adjudicationNote` is required for `adjusted` and `rejected` — it is the audit's paper trail for disagreements.
 - **Text fields are plain text.** Backticks mark inline code; the template escapes everything — no HTML/Markdown in the data.
+- **summary.overallRisk is derived by rule, never by feel.** Take the kept findings (`adjudication` is `confirmed` or `adjusted`) and report the **highest severity among them**:
+
+  | Kept findings include… | overallRisk |
+  | --- | --- |
+  | any `critical` | `critical` |
+  | any `high` (no critical) | `high` |
+  | any `medium` (no high/critical) | `medium` |
+  | any `low` (no above) | `low` |
+  | none, or only `info` | `clean` |
+
+  `info` findings never raise the risk level; rejected findings never count. `scripts/check_report.py` re-derives this and fails the report on a mismatch — fix the data or the finding severities, never the rule.
 - **falseNegatives** — only the FNs the final report documents, with their final disposition.
 - **notEvaluated** — every check skipped because of the mode (`reason: "static mode"`), missing tooling, a quick-scan scope cut (`reason: "out of scope (quick scan)"`), a delta scope cut (`reason: "delta scope"`), or an agent that failed after its retry (`reason: "agent failed"`); feeds the "Not evaluated" table. The reasons are distinct on purpose — they say different things about the audit's honesty.
 - **meta.lifecycle** — `fresh` (default when omitted), `resume`, `re-audit`, or `delta`. `meta.auditedRevision` / `previousReport` / `deltaBase` are copied verbatim from `revision.json` / `plan.json`.
@@ -159,6 +170,28 @@ Only `meta` and `findings` are required; every other section may be an empty arr
 - **scores** — assembled by the orchestrator in phase 5: `dimensions` = union of `audit-report/scores.json` (dependency: freshness / vulnerability / license — from `scripts/score_dependencies.py`, formulas in `references/deps.md`) and `audit-report/quality-scores.json` (quality: the fifteen dimensions of `references/quality.md` — documentation, doc-code-match, completeness, code-quality, patterns, test-coverage, ai-readiness, build-instructions, ci-cd, security, performance, architecture, accessibility, compliance, observability — from `scripts/score_quality.py`); `overall` = mean of **all** evaluated dimension scores, rounded to 1 decimal, labeled with the shared thresholds (≥ 8.5 good, ≥ 7 ok, ≥ 5 attention, < 5 poor, else `not evaluated`). Per-dimension values are copied **verbatim** — never recompute or adjust them; a mismatch means data was faked, and the HTML shows them from here. The section may be omitted when no scoring ran; then the HTML renders a "no scores" note instead.
 - **dependencies** — the enriched per-dependency rows from `scores.json` (`name`, `ecosystem`, `type`, `direct`, `used`, `resolution`, `latest`, `freshness.status/points`, `vulnerabilities`, `license`, `concern`). Copy them verbatim — the Scores section's dependency table renders from here. Schemas, lookup rules, and formulas: `references/deps.md`.
 - **auditLog** — one entry per phase as it actually ran (`agent` + `model` used); feeds the timeline.
+
+## Consistency checker — check_report.py
+
+Phase 5 transcribes `findings-draft.md` + both verdict files into this file by hand — the last unverified hop in the pipeline. `scripts/check_verdicts.py` gates the verdicts; **`scripts/check_report.py` gates the report**. Run it immediately after writing `report-data.json`, before building the HTML or the decks:
+
+```
+python3 <skill-dir>/scripts/check_report.py audit-report
+        → audit-report/report-consistency.json    (exit 0 = consistent, 1 = problems)
+```
+
+It machine-checks, deterministically:
+
+- **register ↔ report id sets** — every register finding present exactly once (missing/orphan/duplicate), so nothing the reviewers verified vanishes at transcription and nothing unverified appears;
+- **severity** — a *confirmed* finding keeps its register severity (adjusted findings may change; their `adjudicationNote` is the trail);
+- **verdict trail** — exactly one verdict entry per reviewer per finding, and each entry's value equals what that reviewer wrote in its own verdict file;
+- **adjudication** — enum-clean, and `adjudicationNote` present for every `adjusted`/`rejected`;
+- **overallRisk** — re-derived by the rule above;
+- **scores.overall** — recomputed as the mean of the evaluated dimensions, 1 decimal, plus the label thresholds;
+- **re-audit section** — summary counts sum to the fix-statuses *and* to the previous report's kept-findings count; score-trend values copied verbatim from both reports; `currentId` links resolve;
+- **delta section** — `commits` / `filesChanged` / `byStatus` / `baseCommit` copied verbatim from `changed-files.json` when it is present.
+
+The exit must be **0** before the report is published; `report-consistency.json` is part of the audit trail and cited in the report's method section. A report that cannot be shown to agree with its register and verdicts is not a report — fix `report-data.json` and re-run.
 
 ## What the HTML report shows
 
@@ -175,5 +208,6 @@ Everything is inlined in one file: it opens offline, from `file://`, with no net
 ## Verification
 
 1. Run `build_report.py` — it fails loudly on invalid JSON or a missing `meta`/`findings`.
-2. Cross-check the HTML headline numbers against `REPORT.md`: same total findings, same severity counts, same rejected count.
-3. Confirm the two reports agree before pointing the user at `audit-report/REPORT.html`.
+2. Run `check_report.py` — exit 0: the report agrees with its register and verdict files (see the consistency-checker section above).
+3. Cross-check the HTML headline numbers against `REPORT.md`: same total findings, same severity counts, same rejected count.
+4. Confirm the two reports agree before pointing the user at `audit-report/REPORT.html`.

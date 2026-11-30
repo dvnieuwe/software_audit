@@ -8,9 +8,12 @@ dependency-auditor
    ├── writes the inventory to audit-report/deps-data.json  ← raw data (schema below)
    ├── runs scripts/check_advisories.py on deps-data.json
    │       → audit-report/osv-data.json        ← deterministic OSV.dev lookup, range-checked
+   ├── runs scripts/check_registry.py on deps-data.json
+   │       → audit-report/registry-data.json   ← deterministic registry lookup: latest
+   │                                             versions + licenses, range resolution
    ├── merges the in-range OSV advisories back into deps-data.json (source: "osv"),
-   │   adds vendor advisories OSV will not carry, and looks up latest versions + licenses
-   │   (registry APIs / web)
+   │   adopts/repairs latest+license per the registry pass (registry-data.json is
+   │   the recorded evidence), adds vendor advisories OSV will not carry
    ├── runs scripts/score_dependencies.py
    │       → audit-report/scores.json              ← deterministic scores (schema below)
    └── writes audit-report/evidence/dependencies.md ← evidence + candidate findings
@@ -50,7 +53,9 @@ Static mode is **less exact by design**: manifest ranges cannot be scored as fre
       "type": "library",                        // library | tool | runtime
       "direct": true,                            // direct manifest entry vs transitive
       "used": { "version": "2.28.0", "resolution": "lockfile" },
-                                                   // version null + resolution "manifest-range" for un-resolved ranges
+                                                   // version null + resolution "manifest-range" for un-resolved ranges;
+                                                   // record the constraint itself under "range" (e.g. ">=2.0,<3") so the
+                                                   // registry pass can resolve it
       "latest": { "version": "3.1.0", "released": "2026-09-01" },   // released optional
       "vulnerabilities": [
         { "id": "GHSA-…/CVE-…", "severity": "critical | high | medium | low",
@@ -84,6 +89,25 @@ python3 <skill-dir>/scripts/check_advisories.py audit-report/deps-data.json
 **Merge rules:** the agent copies each in-range advisory into the dependency's `vulnerabilities` with `source: "osv"` (id, severity, summary, fixedIn as given — never reworded), then adds vendor advisories OSV does not carry with their own `source`. It must not soften an OSV severity; disagreeing with a severity goes in a note with evidence, not in the data.
 
 `osv-data.json` (schema `software-audit/osv-data@1`) is part of the audit trail: reviewers spot-check it against `deps-data.json` — every `source: "osv"` advisory must be traceable to an in-range entry, and every not-in-range advisory that *looks* affected by name must genuinely not cover the used version.
+
+## Registry lookups — the deterministic registry pass
+
+"Latest version" and "license" are exactly the kind of fact an LLM can mistype — and a wrong `latest` makes every freshness call lie (stale looks current, current looks stale). The registry pass anchors them the same way the OSV script anchors advisory data:
+
+```
+python3 <skill-dir>/scripts/check_registry.py audit-report/deps-data.json
+        → audit-report/registry-data.json
+```
+
+- Read-only HTTPS queries to the package registries (PyPI, npmjs, crates.io, rubygems, the Go module proxy) — no install, no execution of the audited software, so it runs in **static mode** too. Self-hosted mirrors are supported via per-registry `--pip-url` / `--npm-url` / … flags.
+- For each dependency in a known ecosystem it records the registry's answer — `latest`, `released`, `license` (+ raw value + source) — plus, for `manifest-range` entries that record their constraint under `used.range`, the **highest registry version satisfying the range** (`resolvedRange`; a modest pip/npm constraint subset, anything undecidable is surfaced, never guessed).
+- It compares its answers with what the agent recorded: a **disagreement is written to the notes** ("agent latest 3.0.0, registry says 3.1.0"). The agent fixes `deps-data.json` or justifies the disagreement with evidence (registries can lag or be wrong) — but the disagreement is on the record either way.
+- Ecosystems without a fetcher are skipped with a reason; a package the registry does not know is an **error row** (usually a typo in the data — investigate, never paper over it).
+- When the network is unavailable the script writes `registryCheck: "unavailable"` and exits 0 — the agent then relies on its own verified lookups and says so in the evidence; unverified data is never presented as checked.
+
+**Merge rules:** adopt the registry's `latest` when the agent had none; repair a disagreeing `latest`/license (or justify in notes); keep `license.source` honest — registry metadata the script recorded is `source: "registry"` with `registry-data.json` as evidence. Like the OSV pass, the script is **not re-run live during verification** (registry answers drift by the hour) — reviewers verify by reading `registry-data.json` and spot-checking rows against the recorded answers; `--replay` runs the same code offline.
+
+`registry-data.json` (schema `software-audit/registry-data@1`) is part of the audit trail, cited in the evidence file alongside `osv-data.json`.
 
 ## License categories
 
